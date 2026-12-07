@@ -17,4 +17,11 @@ export const MEMBERS = [
 
 // Firebase 設定：在 Firebase 主控台「專案設定 → 你的應用程式」複製貼上。
 // 留 null 就是「示範模式」：資料只存在這支手機的瀏覽器。
-export const FIREBASE_CONFIG = null;
+export const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyDCqA8E4i8t0dLr3F1FuNCfyt5CBLytRFc',
+  authDomain: 'okinawa-trip-2027-a9346.firebaseapp.com',
+  projectId: 'okinawa-trip-2027-a9346',
+  storageBucket: 'okinawa-trip-2027-a9346.firebasestorage.app',
+  messagingSenderId: '344761098101',
+  appId: '1:344761098101:web:b62975a29bef2234403d3c',
+};
