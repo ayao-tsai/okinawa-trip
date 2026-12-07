@@ -335,9 +335,9 @@ function renderGate() {
 let map, layer, lastFit = '';
 function initMap() {
   map = L.map('map', { zoomControl: true, attributionControl: true }).setView([26.45, 127.85], 9);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19, subdomains: 'abcd',
-    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/">CARTO</a>',
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(map);
   layer = L.layerGroup().addTo(map);
   map.on('click', e => {

@@ -34,4 +34,4 @@
 - **住宿**：每晚住哪，入住退房時間、停車；換住宿那天行程頁會提醒帶行李。
 - 左上角頭像 →「匯出備份」可下載全部資料。
 
-地圖：© OpenStreetMap contributors © CARTO　地點搜尋：Nominatim
+地圖：© OpenStreetMap contributors　地點搜尋：Nominatim

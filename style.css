@@ -73,7 +73,7 @@ a{color:inherit}
 #mapwrap{padding:12px 14px 0}
 #map{height:250px;border:var(--b);border-radius:22px;overflow:hidden;background:#CBE7EC;z-index:1}
 #mapwrap.big #map{height:58vh}
-.leaflet-tile-pane{filter:sepia(.18) saturate(.85) brightness(1.03)}
+.leaflet-tile-pane{filter:sepia(.22) saturate(.75) brightness(1.04) contrast(.95)}
 .leaflet-control-attribution{font-size:9px!important;background:rgba(255,253,248,.75)!important}
 .leaflet-control-zoom{border:var(--b)!important;border-radius:12px!important;overflow:hidden}
 .leaflet-control-zoom a{color:var(--ink)!important;background:var(--card)!important}
