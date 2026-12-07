@@ -148,7 +148,7 @@ a{color:inherit}
 .badge{font-size:10.5px;font-weight:800;border:var(--b);border-radius:7px;padding:0 7px;margin-left:6px;vertical-align:2px}
 
 /* ---------- sheet ---------- */
-.scrim{position:fixed;inset:0;background:rgba(30,29,27,.38);z-index:1000;opacity:0;transition:opacity .2s}
+.scrim{display:none;position:fixed;inset:0;background:rgba(30,29,27,.38);z-index:1000;opacity:0;transition:opacity .2s}
 .scrim.show{opacity:1}
 .sheet{position:fixed;left:50%;bottom:0;transform:translate(-50%,100%);width:min(520px,100%);max-height:90vh;overflow:auto;background:var(--bg);border:var(--b);border-bottom:0;border-radius:28px 28px 0 0;padding:12px 18px calc(24px + env(safe-area-inset-bottom));z-index:1001;transition:transform .25s ease}
 .sheet{visibility:hidden}

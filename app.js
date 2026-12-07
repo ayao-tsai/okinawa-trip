@@ -1,5 +1,6 @@
-import { TRIP, MEMBERS } from './config.js';
-import { createStore, isFirebase, COLLS } from './store.js';
+import { TRIP, MEMBERS } from './config.js?v=2';
+import { createStore, isFirebase, COLLS } from './store.js?v=2';
+import { SPOTS } from './spots.js?v=2';
 
 /* ================= 常數 ================= */
 const CATS = {
@@ -221,11 +222,11 @@ function viewPool() {
   const list = filteredPlaces();
   const chip = (k, v, l) => `<button class="chip ${UI[k] === v ? 'on' : ''}" data-act="filter" data-k="${k}" data-v="${v}">${l}</button>`;
   return `<div class="pad">
-    <button class="btn dark full" data-act="placeform">＋ 新增景點</button>
+    <button class="btn dark full" data-act="quickadd">＋ 新增景點</button><div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;text-align:center;margin-top:6px">也可以直接點地圖上的位置新增</div>
     <div class="chips" style="margin-top:12px">${chip('cat', 'all', '全部')}${Object.entries(CATS).map(([k, c]) => chip('cat', k, c.emo + ' ' + c.name)).join('')}</div>
     <div class="chips" style="margin-top:6px">${chip('region', 'all', '全區')}${REGIONS.map(r => chip('region', r, r)).join('')}</div>
     <div class="chips" style="margin-top:6px">${chip('flag', 'all', '不限')}${chip('flag', 'elder', '👴 長輩友善')}${chip('flag', 'rain', '☔ 雨天可')}${chip('flag', 'unsched', '還沒排')}</div>
-    ${list.length ? list.map(placeCard).join('') : `<div class="empty-box">${S.places.length ? '沒有符合篩選的景點' : '景點池還是空的<br>按「＋ 新增景點」，把想去的地方丟進來！'}</div>`}
+    ${list.length ? list.map(placeCard).join('') : `<div class="empty-box">${S.places.length ? '沒有符合篩選的景點' : '景點池還是空的<br>按「＋ 新增景點」打名稱就能加，<br>或直接點地圖上的位置'}</div>`}
   </div>`;
 }
 
@@ -341,7 +342,14 @@ function initMap() {
   }).addTo(map);
   layer = L.layerGroup().addTo(map);
   map.on('click', e => {
-    if (!UI.picking) return;
+    if (!UI.picking) {
+      if (route().v !== 'pool') return;
+      const el = document.createElement('button');
+      el.className = 'btn sm dark'; el.textContent = '＋ 在這裡新增景點';
+      el.onclick = () => { map.closePopup(); openQuickAdd({ lat: +e.latlng.lat.toFixed(6), lng: +e.latlng.lng.toFixed(6) }); };
+      L.popup({ closeButton: false, offset: [0, -2] }).setLatLng(e.latlng).setContent(el).openOn(map);
+      return;
+    }
     const { lat, lng } = e.latlng;
     const pk = UI.picking; UI.picking = null;
     pk.draft.lat = +lat.toFixed(6); pk.draft.lng = +lng.toFixed(6);
@@ -478,6 +486,92 @@ async function geoSearch() {
     if (!res.length) { box.innerHTML = '<div class="hint">找不到。試試日文／英文名稱，或用「在地圖上點」。</div>'; return; }
     box.innerHTML = res.map(r => `<button type="button" data-act="georesult" data-lat="${r.lat}" data-lng="${r.lon}"><b>${esc(r.name || r.display_name.split(',')[0])}</b><br><small>${esc(r.display_name)}</small></button>`).join('');
   } catch { box.innerHTML = '<div class="hint">搜尋失敗，請用「在地圖上點」。</div>'; }
+}
+
+/* ---------- 快速新增 ---------- */
+const norm = t => String(t || '').toLowerCase().replace(/瀬/g, '瀨').replace(/臺/g, '台').replace(/縄/g, '繩').replace(/\s+/g, '');
+const QA = { seq: 0, results: [], link: '', at: null, timer: 0 };
+function parseShare(text) {
+  const url = (text.match(/https?:\/\/\S+/) || [''])[0];
+  let name = '';
+  const m = url.match(/\/maps\/place\/([^/@?]+)/);
+  if (m) name = decodeURIComponent(m[1].replace(/\+/g, ' '));
+  if (!name) name = text.replace(url, '').split('\n').map(x => x.trim()).filter(Boolean)[0] || '';
+  return { url, name: name.replace(/^[「『"]|[」』"]$/g, ''), ll: parseCoords(url) };
+}
+function photonCat(p) {
+  const k = p.osm_key, v = p.osm_value;
+  if (k === 'amenity' && /restaurant|fast_food|food_court|bar|pub/.test(v)) return 'food';
+  if (k === 'amenity' && /cafe|ice_cream/.test(v)) return 'cafe';
+  if (k === 'shop' || v === 'marketplace' || v === 'mall') return 'shop';
+  if (k === 'tourism' && /hotel|guest_house|hostel/.test(v)) return 'other';
+  return 'sight';
+}
+function inPool(r) { return S.places.find(p => norm(p.name) === norm(r.name) || (hasLL(p) && hasLL(r) && Math.abs(p.lat - r.lat) < 0.0008 && Math.abs(p.lng - r.lng) < 0.0008)); }
+function openQuickAdd(at) {
+  QA.at = at || null; QA.link = ''; QA.results = [];
+  openSheet(`<h2 style="font-size:20px;font-weight:900">${QA.at ? '在這個位置新增景點' : '新增景點'}</h2>
+    <div class="f" style="margin-top:10px"><input id="qa" autocomplete="off" enterkeyhint="search" placeholder="${QA.at ? '景點名稱' : '打景點名稱，或貼上 Google 地圖分享'}" style="font-size:16px;padding:13px 14px"></div>
+    ${QA.at ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">📍 位置已選好，取個名字就能加入</div>' : '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">例如「美麗海」「古宇利」「國際通」，點一下就加入；可以連續加好幾個</div>'}
+    <div id="qares"></div>`);
+  setTimeout(() => $('#qa')?.focus(), 280);
+  renderQA('');
+}
+function renderQA(q) {
+  const box = $('#qares'); if (!box) return;
+  if (QA.at) {
+    box.innerHTML = q ? `<button class="btn dark full" style="margin-top:12px" data-act="qaname">＋ 加入「${esc(q)}」</button>` : '';
+    return;
+  }
+  if (!q) { box.innerHTML = ''; return; }
+  const items = QA.results.map((r, i) => {
+    const c = CATS[r.cat] || CATS.other, have = inPool(r);
+    return `<button class="pc" ${have ? 'disabled style="opacity:.5"' : ''} data-act="qaadd" data-i="${i}"><div class="emo" style="background:var(--${c.c})">${c.emo}</div>
+      <div style="min-width:0"><h4>${esc(r.name)}</h4><div class="m">${esc(r.sub || '')}</div></div>
+      <div class="r"><span class="want" style="font-size:${have ? 11 : 20}px;color:var(--ink)">${have ? '✓ 已在景點池' : '＋'}</span></div></button>`;
+  }).join('');
+  const loading = QA.loading ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:10px 2px 0">搜尋地圖資料中…</div>' : '';
+  const raw = `<button class="btn full" style="margin-top:10px" data-act="qaname">找不到？直接用「${esc(q)}」加入，之後再補位置</button>`;
+  const short = QA.shortOnly ? '<div class="warn">這是 Google 地圖的短連結，讀不到名稱。請在上面打景點名稱，連結會一起存起來。</div>' : '';
+  box.innerHTML = short + items + loading + (QA.shortOnly ? '' : raw);
+}
+async function runQA(text) {
+  text = text.trim();
+  QA.shortOnly = false;
+  let q = text;
+  if (/https?:\/\//.test(text)) {
+    const sh = parseShare(text);
+    QA.link = safeUrl(sh.url);
+    if (!sh.name) { QA.shortOnly = true; QA.results = []; renderQA(text); $('#qa').value = ''; return; }
+    q = sh.name; $('#qa').value = q;
+    if (sh.ll) { QA.results = [{ name: q, lat: sh.ll.lat, lng: sh.ll.lng, cat: 'sight', sub: '從 Google 地圖連結', region: guessRegion(sh.ll.lat, sh.ll.lng) }]; }
+  }
+  if (QA.at) { renderQA(q); return; }
+  const nq = norm(q);
+  const local = !nq ? [] : SPOTS.filter(s => norm(s[0] + s[1]).includes(nq)).slice(0, 6).map(s => ({ name: s[0], cat: s[2], lat: s[3], lng: s[4], elder: !!s[5], rain: !!s[6], region: guessRegion(s[3], s[4]), sub: `${guessRegion(s[3], s[4])}・常用景點` }));
+  const fromLink = QA.results.filter(r => r.sub === '從 Google 地圖連結' && norm(r.name) === nq);
+  QA.results = [...fromLink, ...local];
+  const my = ++QA.seq;
+  QA.loading = q.length >= 2; renderQA(q);
+  if (q.length < 2) return;
+  try {
+    const res = await (await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&bbox=126.8,25.8,128.6,27.3`)).json();
+    if (my !== QA.seq) return;
+    const online = (res.features || []).map(f => {
+      const p = f.properties, [lng, lat] = f.geometry.coordinates;
+      return { name: p.name || q, lat, lng, cat: photonCat(p), region: guessRegion(lat, lng), sub: [guessRegion(lat, lng), p.city || p.county || p.district || '', '地圖資料'].filter(Boolean).join('・') };
+    }).filter(r => r.name && !QA.results.some(x => Math.abs(x.lat - r.lat) < 0.002 && Math.abs(x.lng - r.lng) < 0.002));
+    QA.results = [...QA.results, ...online].slice(0, 10);
+  } catch {}
+  if (my !== QA.seq) return;
+  QA.loading = false; renderQA(q);
+}
+async function quickAdd(r) {
+  const data = { name: r.name, gmap: QA.link || '', cat: r.cat || 'sight', region: r.region || (hasLL(r) ? guessRegion(r.lat, r.lng) : ''), stay: 60, mapcode: '',
+    elder: !!r.elder, rain: !!r.rain, note: '', lat: hasLL(r) ? r.lat : null, lng: hasLL(r) ? r.lng : null,
+    by: me, createdAt: Date.now(), updatedBy: me, updatedAt: Date.now(), wants: { [me]: true } };
+  QA.link = '';
+  await act(() => store.add('places', data), `已加入「${r.name}」`);
 }
 
 /* ---------- 景點表單 ---------- */
@@ -617,6 +711,14 @@ document.addEventListener('click', async e => {
     case 'filter': UI[el.dataset.k] = el.dataset.v; render(); break;
     case 'place': openPlace(id || el.dataset.pid); break;
     case 'placeform': openPlaceForm(id); break;
+    case 'quickadd': openQuickAdd(); break;
+    case 'qaadd': { const r = QA.results[+el.dataset.i]; if (r) { await quickAdd(r); renderQA($('#qa')?.value.trim() || ''); } break; }
+    case 'qaname': {
+      const name = $('#qa')?.value.trim(); if (!name) return toast('先打名稱');
+      await quickAdd(QA.at ? { name, lat: QA.at.lat, lng: QA.at.lng } : { name });
+      if (QA.at) closeSheet(); else { $('#qa').value = ''; QA.results = []; renderQA(''); $('#qa').focus(); }
+      break;
+    }
     case 'saveplace': await savePlace(); break;
     case 'delplace': {
       if (!confirm('確定刪除這個景點？排進行程的也會一起移除。')) break;
@@ -681,7 +783,15 @@ document.addEventListener('change', async e => {
   if (k === 'stopday') { const day = +el.value; await act(() => store.update('stops', el.dataset.id, { day, order: dayStops(day).length }), `已移到 Day ${day}`); }
   if (k === 'stopslot') await act(() => store.update('stops', el.dataset.id, { slot: el.value }), '已更新時段');
 });
-document.addEventListener('input', e => { if (e.target.name === 'gmap') { const ll = parseCoords(e.target.value); if (ll && draft) setLoc(ll.lat, ll.lng); } });
+document.addEventListener('keydown', async e => {
+  if (e.target.id !== 'qa' || e.key !== 'Enter') return;
+  e.preventDefault();
+  const r = QA.results.find(x => !inPool(x));
+  if (!QA.at && r && norm(r.name).includes(norm(e.target.value))) { await quickAdd(r); renderQA(e.target.value.trim()); }
+  else $('[data-act=qaname]')?.click();
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'qa') { clearTimeout(QA.timer); const v = e.target.value; QA.timer = setTimeout(() => runQA(v), /https?:\/\//.test(v) ? 0 : 300); return; } if (e.target.name === 'gmap') { const ll = parseCoords(e.target.value); if (ll && draft) setLoc(ll.lat, ll.lng); } });
 
 /* ================= 啟動 ================= */
 let rerender = 0;
