@@ -1,0 +1,11 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 資料放在 trips/{家庭通關碼}/... 底下；要知道通關碼才讀寫得到，也無法列出所有 trips
+    match /trips/{tripId}/{coll}/{docId} {
+      allow read, write: if request.auth != null
+        && tripId.size() >= 6
+        && coll in ['places', 'stops', 'stays', 'checklist', 'days'];
+    }
+  }
+}

@@ -1,0 +1,20 @@
+// ===== 旅程設定：要改人名、日期就改這裡 =====
+export const TRIP = {
+  title: '沖繩家族小旅行',
+  eyebrow: 'OKINAWA',
+  start: '2027-01-07', // 第一天
+  days: 5,             // 共幾天
+};
+
+// 成員：id 不要改（資料會對不上），name / short 可以改
+export const MEMBERS = [
+  { id: 'yao',  name: '耀文', short: '耀', color: '#F6C453' },
+  { id: 'xuan', name: '萱',   short: '萱', color: '#F3A08B' },
+  { id: 'dad',  name: '岳父', short: '父', color: '#A9D9BC' },
+  { id: 'mom',  name: '岳母', short: '母', color: '#C9B6EA' },
+  { id: 'sis',  name: '妹妹', short: '妹', color: '#9FD4E2' },
+];
+
+// Firebase 設定：在 Firebase 主控台「專案設定 → 你的應用程式」複製貼上。
+// 留 null 就是「示範模式」：資料只存在這支手機的瀏覽器。
+export const FIREBASE_CONFIG = null;

@@ -1,0 +1,709 @@
+import { TRIP, MEMBERS } from './config.js';
+import { createStore, isFirebase, COLLS } from './store.js';
+
+/* ================= 常數 ================= */
+const CATS = {
+  sight: { name: '景點', emo: '🏞', c: 'sky' },
+  food:  { name: '吃',   emo: '🍜', c: 'yellow' },
+  cafe:  { name: '咖啡甜點', emo: '☕', c: 'lav' },
+  shop:  { name: '購物', emo: '🛍', c: 'coral' },
+  other: { name: '其他', emo: '📍', c: 'mint' },
+};
+const REGIONS = ['那霸', '南部', '中部', '北部', '離島'];
+const DAYC = ['yellow', 'mint', 'coral', 'lav', 'sky'];
+const SLOTS = ['上午', '中午', '午後', '傍晚', '晚上'];
+const STAYMIN = [30, 45, 60, 90, 120, 150, 180, 240];
+const WK = '日一二三四五六';
+const N = TRIP.days;
+
+const SEED = [
+  ['證件與入境', '護照效期 6 個月以上', '台灣護照入境日本觀光免簽，最長停留 90 天。'],
+  ['證件與入境', 'Visit Japan Web 入境登錄', '出發前每人線上填好，拿到 QR Code 截圖存手機，入境時出示。'],
+  ['證件與入境', '行李別帶肉製品、新鮮蔬果', '肉乾、肉鬆等不可帶入日本；長輩藥品放原包裝。'],
+  ['自駕租車', '台灣駕照正本＋日文譯本', '譯本到監理站辦，每位會開車的人都要帶正本和譯本。'],
+  ['自駕租車', '租車預約', '5 人加行李，確認車型夠大；加租 ETC 卡，高速公路比較方便。'],
+  ['自駕租車', '主駕駛本人信用卡', '取車時刷押金，英文姓名要和護照一致。'],
+  ['自駕租車', '保險加保全險（含 NOC）', '確認免責補償與營業損失（NOC）是否都有涵蓋。'],
+  ['自駕租車', '取車、還車時間與地點', '那霸機場的租車公司多半要搭接駁車，預留時間。'],
+  ['預約與訂位', '每晚住宿訂好', '訂好後到「住宿」頁填入，行程頁會自動帶出每天起點與終點。'],
+  ['預約與訂位', '熱門景點門票', '美麗海水族館等可以先線上買票。'],
+  ['預約與訂位', '想吃的餐廳訂位', '5 人建議先訂位或避開尖峰時段。'],
+  ['通訊與金錢', '上網方案（eSIM／漫遊）', '開車導航要靠網路，至少兩支手機有網路。'],
+  ['通訊與金錢', '日圓現金', '小店、市場、停車場常只收現金。'],
+  ['通訊與金錢', '手機架、車充、行動電源', '日本插座和台灣一樣，一般不用轉接頭。'],
+  ['行李與穿著', '1 月沖繩約 15–20 度，帶薄外套', '海邊風大，洋蔥式穿搭；可能下雨，帶折傘。'],
+  ['行李與穿著', '好走的鞋、長輩常備藥', ''],
+];
+
+/* ================= 狀態 ================= */
+const S = { places: [], stops: [], stays: [], checklist: [], days: [] };
+const loaded = new Set();
+const UI = { cat: 'all', region: 'all', flag: 'all', mapBig: false, picking: null };
+let store = null;
+let me = localStorage.getItem('okn:me');
+let code = localStorage.getItem('okn:code');
+
+/* ================= 小工具 ================= */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const member = id => MEMBERS.find(m => m.id === id);
+const mname = id => member(id)?.name || '某人';
+const safeUrl = u => (/^https:\/\//i.test(u || '') ? u : '');
+const dayDate = n => { const d = new Date(TRIP.start + 'T00:00:00'); d.setDate(d.getDate() + n - 1); return d; };
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const md = d => `${d.getMonth() + 1}/${d.getDate()}`;
+const mdw = d => `${md(d)}（${WK[d.getDay()]}）`;
+const isoToMd = s => { if (!s) return ''; const d = new Date(s + 'T00:00:00'); return md(d); };
+const place = id => S.places.find(p => p.id === id);
+const stopOf = pid => S.stops.find(s => s.placeId === pid);
+const dayStops = n => S.stops.filter(s => s.day === n && place(s.placeId)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+const dayMeta = n => S.days.find(d => d.id === 'd' + n) || {};
+const hasLL = o => o && typeof o.lat === 'number' && typeof o.lng === 'number';
+const minsLabel = m => !m ? '' : m < 60 ? `${m} 分` : `${(m / 60).toFixed(m % 60 ? 1 : 0)} 小時`;
+
+function stayForNight(n) { // 第 n 天晚上住哪
+  if (n >= N) return null;
+  const d = iso(dayDate(n));
+  return S.stays.find(s => s.checkin && s.checkout && s.checkin <= d && d < s.checkout) || null;
+}
+function guessRegion(lat, lng) {
+  if (lng < 127.5 || lng > 128.4 || lat < 26.0) return '離島';
+  if (lat >= 26.55) return '北部';
+  if (lat >= 26.3) return '中部';
+  if (lat >= 26.19 && lat < 26.26 && lng < 127.73) return '那霸';
+  return '南部';
+}
+function parseCoords(url) {
+  if (!url) return null;
+  const pats = [/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/, /@(-?\d+\.\d+),(-?\d+\.\d+)/, /[?&](?:q|query|ll|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/];
+  for (const p of pats) { const m = decodeURIComponent(url).match(p); if (m) return { lat: +m[1], lng: +m[2] }; }
+  return null;
+}
+function driveMin(a, b) {
+  const R = 6371, r = x => x * Math.PI / 180;
+  const dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2;
+  const km = 2 * R * Math.asin(Math.sqrt(h)) * 1.3;
+  return Math.max(5, Math.round(km / 40 * 60 / 5) * 5);
+}
+const gmapUrl = p => safeUrl(p.gmap) || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + (p.address ? ' ' + p.address : ' 沖繩'))}`;
+const navUrl = p => `https://www.google.com/maps/dir/?api=1&destination=${hasLL(p) ? p.lat + ',' + p.lng : encodeURIComponent(p.name + ' 沖繩')}&travelmode=driving`;
+
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200); }
+async function act(fn, ok) { try { await fn(); if (ok) toast(ok); } catch (e) { console.error(e); toast('存檔失敗：' + (e.code || e.message || e)); } }
+
+const avatar = id => { const m = member(id); return m ? `<span class="av" style="background:${m.color}">${esc(m.short)}</span>` : ''; };
+const wantIds = p => Object.keys(p.wants || {}).filter(k => p.wants[k] && member(k));
+
+/* ================= 路由 ================= */
+function route() {
+  const h = location.hash.replace(/^#\/?/, '');
+  const [a, b] = h.split('/');
+  if (a === 'day') { const n = Math.min(N, Math.max(1, +b || 1)); return { v: 'day', n }; }
+  if (['pool', 'prep', 'stay'].includes(a)) return { v: a };
+  return { v: 'home' };
+}
+const go = h => { if (location.hash === h) render(); else location.hash = h; };
+window.addEventListener('hashchange', () => { closeSheet(); render(); window.scrollTo(0, 0); });
+
+/* ================= 圖示 ================= */
+const ICON = {
+  home: '<svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
+  pool: '<svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+  day: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  prep: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>',
+  stay: '<svg viewBox="0 0 24 24"><path d="M3 19V7M3 14h18v5M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.8"/></svg>',
+};
+
+/* ================= 主畫面 ================= */
+function render() {
+  const app = $('#app');
+  if (!me || (isFirebase && !code)) { renderGate(); return; }
+  const r = route();
+  const accent = r.v === 'home' ? 'yellow' : r.v === 'pool' ? 'mint' : r.v === 'day' ? DAYC[r.n - 1] : r.v === 'prep' ? 'lav' : 'sky';
+  document.documentElement.style.setProperty('--accent', `var(--${accent})`);
+  document.documentElement.style.setProperty('--accent-s', `var(--${accent}-s)`);
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--' + accent).trim();
+
+  const withMap = ['pool', 'day', 'stay'].includes(r.v);
+  if (!app.dataset.shell) {
+    app.innerHTML = `<div id="top"></div><div id="mapwrap"><div id="map"></div><div id="pickhint"></div></div><div id="body"></div><nav class="tabs" id="tabs"></nav>`;
+    app.dataset.shell = '1';
+    initMap();
+  }
+  app.classList.toggle('wide', withMap);
+  $('#mapwrap').classList.toggle('hidden', !withMap);
+  $('#mapwrap').classList.toggle('big', r.v === 'pool' && UI.mapBig);
+
+  const banner = isFirebase ? '' : `<div class="banner">示範模式：資料只存在這支手機。設定 Firebase 後全家即可同步。</div>`;
+  $('#top').innerHTML = banner + renderHead(r);
+  const body = { home: viewHome, pool: viewPool, day: viewDay, prep: viewPrep, stay: viewStay }[r.v](r);
+  $('#body').innerHTML = body;
+  $('#tabs').innerHTML = renderTabs(r);
+  $('#pickhint').innerHTML = UI.picking ? `<div class="pickhint"><span>📍 在地圖上點一下，設定「${esc(UI.picking.draft.name || '這個地點')}」的位置</span><button class="btn sm" data-act="cancelpick">取消</button></div>` : '';
+  updateMap(r);
+  if (r.v === 'day') initSortable(r.n);
+}
+
+function renderHead(r) {
+  const meM = member(me);
+  const left = `<button class="circ" data-act="settings" style="background:${meM?.color || 'var(--card)'}" aria-label="設定">${esc(meM?.short || '?')}</button>`;
+  const dates = cur => `<div class="dates">${Array.from({ length: N }, (_, i) => { const d = dayDate(i + 1); const on = cur === i + 1; return `<button class="dt ${on ? 'on' : cur ? 'dim' : ''}" data-act="go" data-v="#/day/${i + 1}"><small>${WK[d.getDay()]}</small><span>${d.getDate()}</span></button>`; }).join('')}</div>`;
+  const span = `${md(dayDate(1))} → ${md(dayDate(N))}`;
+  let mid = '', right = '', extra = '';
+  if (r.v === 'home') { mid = `${esc(TRIP.eyebrow)}<small>${span}</small>`; right = `<button class="circ" data-act="share" aria-label="分享">⇪</button>`; extra = dates(0); }
+  if (r.v === 'pool') { mid = `景點池<small>${S.places.length} 個景點</small>`; right = `<button class="circ" data-act="mapbig" aria-label="放大地圖">${UI.mapBig ? '⤡' : '⤢'}</button>`; }
+  if (r.v === 'day') { mid = `DAY ${String(r.n).padStart(2, '0')}<small>${mdw(dayDate(r.n))}</small>`; right = `<button class="circ" data-act="dayedit" data-n="${r.n}" aria-label="編輯這天">✎</button>`; extra = dates(r.n); }
+  if (r.v === 'prep') { mid = `行前準備<small>${S.checklist.filter(c => c.done).length} / ${S.checklist.length}</small>`; right = `<button class="circ" data-act="chkform" aria-label="新增">＋</button>`; }
+  if (r.v === 'stay') { mid = `住宿<small>${N - 1} 晚</small>`; right = `<button class="circ" data-act="stayform" aria-label="新增">＋</button>`; }
+  return `<header class="head"><div class="hbar">${left}<div class="htitle">${mid}</div>${right}</div>${extra}</header>`;
+}
+
+function renderTabs(r) {
+  const cur = r.v === 'day' ? 'day' : r.v;
+  const lastDay = +(sessionStorage.getItem('okn:lastday') || 1);
+  if (r.v === 'day') sessionStorage.setItem('okn:lastday', r.n);
+  const t = [['home', '總覽', '#/home'], ['pool', '景點', '#/pool'], ['day', '行程', `#/day/${r.v === 'day' ? r.n : lastDay}`], ['prep', '行前', '#/prep'], ['stay', '住宿', '#/stay']];
+  return t.map(([k, l, h]) => `<button class="tab ${cur === k ? 'on' : ''}" data-act="go" data-v="${h}"><span class="ic">${ICON[k]}</span><span class="lb">${l}</span></button>`).join('');
+}
+
+/* ---------- 總覽 ---------- */
+function viewHome() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const diff = Math.round((dayDate(1) - today) / 864e5);
+  let big;
+  if (diff > 0) big = `<div class="n">${diff}</div><div class="l">天後<br>出發 ✈</div>`;
+  else if (diff > -N) big = `<div class="n">D${1 - diff}</div><div class="l">旅程中<br>玩得開心</div>`;
+  else big = `<div class="n">✓</div><div class="l">旅程<br>結束了</div>`;
+  const done = S.checklist.filter(c => c.done).length, tot = S.checklist.length;
+  const sched = S.places.filter(p => stopOf(p.id)).length;
+  const booked = Array.from({ length: N - 1 }, (_, i) => stayForNight(i + 1)).filter(Boolean).length;
+  const days = Array.from({ length: N }, (_, i) => {
+    const n = i + 1, st = dayStops(n), meta = dayMeta(n), hl = place(meta.highlight);
+    const title = meta.title || (st.length ? st.slice(0, 3).map(s => place(s.placeId).name).join('・') : '');
+    const night = n === N ? '✈ 回家' : (stayForNight(n) ? '🏨 ' + stayForNight(n).name : '🏨 住宿待定');
+    const empty = !title;
+    return `<button class="day ${empty ? 'empty' : ''}" style="${empty ? '' : `background:var(--${DAYC[i]}-s)`}" data-act="go" data-v="#/day/${n}">
+      <div class="dn"><small>DAY</small>${String(n).padStart(2, '0')}</div>
+      <div style="min-width:0"><h4>${empty ? '<span style="color:var(--muted)">還沒排</span>' : esc(title)}</h4><p>${mdw(dayDate(n))}${hl ? '　★ ' + esc(hl.name) : ''}　${esc(night)}</p></div>
+      <span class="go">${empty ? '＋' : '›'}</span></button>`;
+  }).join('');
+  return `<div class="pad">
+    <div class="big">${big}<div class="r">${dayDate(1).getFullYear()}<br>${md(dayDate(1))} → ${md(dayDate(N))}</div></div>
+    <div class="bar"><i style="width:${tot ? done / tot * 100 : 0}%"></i><span>行前 ${tot ? Math.round(done / tot * 100) : 0}%</span></div>
+    <div class="grid">
+      <button class="tile" data-act="go" data-v="#/pool"><div class="n">${S.places.length}</div><div class="l">景點池</div></button>
+      <button class="tile" data-act="go" data-v="#/day/1"><div class="n">${sched}<small>/${S.places.length}</small></div><div class="l">已排進行程</div></button>
+      <button class="tile" data-act="go" data-v="#/prep"><div class="n">${done}<small>/${tot}</small></div><div class="l">行前清單</div></button>
+    </div>
+    <div class="sl">${N} 天行程 <em data-act="go" data-v="#/stay">住宿 ${booked}/${N - 1} 晚</em></div>
+    ${days}
+  </div>`;
+}
+
+/* ---------- 景點池 ---------- */
+function filteredPlaces() {
+  return S.places.filter(p =>
+    (UI.cat === 'all' || p.cat === UI.cat) &&
+    (UI.region === 'all' || p.region === UI.region) &&
+    (UI.flag === 'all' || (UI.flag === 'elder' && p.elder) || (UI.flag === 'rain' && p.rain) || (UI.flag === 'unsched' && !stopOf(p.id)))
+  ).sort((a, b) => wantIds(b).length - wantIds(a).length || (b.createdAt || 0) - (a.createdAt || 0));
+}
+function placeCard(p) {
+  const c = CATS[p.cat] || CATS.other, st = stopOf(p.id), w = wantIds(p);
+  return `<button class="pc" data-act="place" data-id="${p.id}">
+    <div class="emo" style="background:var(--${c.c})">${c.emo}</div>
+    <div style="min-width:0"><h4>${esc(p.name)}</h4><div class="m">${esc(p.region || '')}${p.region ? '・' : ''}${esc(c.name)}　${esc(mname(p.by))} 加的${hasLL(p) ? '' : '　⚠ 沒有位置'}</div></div>
+    <div class="r">${w.length ? `<span class="avs">${w.map(avatar).join('')}</span>` : `<span class="want">♡ 0</span>`}
+    ${st ? `<span class="dtag" style="background:var(--${DAYC[st.day - 1]})">Day ${st.day}</span>` : ''}</div></button>`;
+}
+function viewPool() {
+  const list = filteredPlaces();
+  const chip = (k, v, l) => `<button class="chip ${UI[k] === v ? 'on' : ''}" data-act="filter" data-k="${k}" data-v="${v}">${l}</button>`;
+  return `<div class="pad">
+    <button class="btn dark full" data-act="placeform">＋ 新增景點</button>
+    <div class="chips" style="margin-top:12px">${chip('cat', 'all', '全部')}${Object.entries(CATS).map(([k, c]) => chip('cat', k, c.emo + ' ' + c.name)).join('')}</div>
+    <div class="chips" style="margin-top:6px">${chip('region', 'all', '全區')}${REGIONS.map(r => chip('region', r, r)).join('')}</div>
+    <div class="chips" style="margin-top:6px">${chip('flag', 'all', '不限')}${chip('flag', 'elder', '👴 長輩友善')}${chip('flag', 'rain', '☔ 雨天可')}${chip('flag', 'unsched', '還沒排')}</div>
+    ${list.length ? list.map(placeCard).join('') : `<div class="empty-box">${S.places.length ? '沒有符合篩選的景點' : '景點池還是空的<br>按「＋ 新增景點」，把想去的地方丟進來！'}</div>`}
+  </div>`;
+}
+
+/* ---------- 每日行程 ---------- */
+function endpoint(kind, n) {
+  if (kind === 'start') {
+    if (n === 1) return { label: '那霸機場 抵達', sub: '取車後出發', icon: '✈' };
+    const s = stayForNight(n - 1);
+    return s ? { label: s.name, sub: s.outTime ? `${s.outTime} 前退房` : '從住宿出發', icon: '⌂', stay: s } : { label: '住宿待定', sub: '到住宿頁新增', icon: '⌂' };
+  }
+  if (n === N) return { label: '那霸機場・回家', sub: '還車後搭機', icon: '✈' };
+  const s = stayForNight(n);
+  return s ? { label: s.name, sub: s.inTime ? `${s.inTime} 起可入住` : '今晚住這', icon: '⌂', stay: s } : { label: '今晚住宿待定', sub: '到住宿頁新增', icon: '⌂' };
+}
+function viewDay({ n }) {
+  const st = dayStops(n), meta = dayMeta(n), hl = place(meta.highlight);
+  const a = endpoint('start', n), b = endpoint('end', n);
+  const prevStay = n > 1 ? stayForNight(n - 1) : null, nightStay = stayForNight(n);
+  let warn = '';
+  if (n > 1 && n < N && prevStay && nightStay) warn = prevStay.id === nightStay.id ? '🛏 今天連住，不用帶行李。' : '🧳 今天退房換住宿：行李全部帶上車。';
+  if (n === N) warn = '🧳 最後一天：退房、加油、還車，預留時間到機場。';
+  const pts = [a.stay, ...st.map(s => place(s.placeId)), b.stay];
+  const drv = i => { const x = pts[i], y = pts[i + 1]; return hasLL(x) && hasLL(y) ? `<div class="drv">🚗 約 ${driveMin(x, y)} 分（估）</div>` : `<div class="drv">　</div>`; };
+  const ep = (e, cls) => `<div class="stop endpoint ${cls}" ${e.stay ? `data-act="stayinfo" data-id="${e.stay.id}"` : 'data-act="go" data-v="#/stay"'}><span class="mkn">${e.icon}</span><div class="body"><h4>${esc(e.label)}</h4><div class="m">${esc(e.sub)}</div></div></div>`;
+  let rows = ep(a, 'start') + drv(0);
+  st.forEach((s, i) => {
+    const p = place(s.placeId), isHl = meta.highlight === p.id;
+    rows += `<div class="stop" data-id="${s.id}" data-act="place" data-pid="${p.id}">
+      <span class="mkn ${isHl ? 'hl' : ''}" style="background:var(--${DAYC[n - 1]})">${i + 1}</span>
+      <div class="body"><span class="t">${esc(s.slot || '上午')}</span>${isHl ? ' <span class="t" style="background:var(--ink);color:#fff">★ 主打</span>' : ''}<h4>${esc(p.name)}</h4><div class="m">${[minsLabel(p.stay), p.region].filter(Boolean).map(esc).join('・')}</div></div>
+      <span class="handle" data-act="noop">⋮⋮</span></div>` + drv(i + 1);
+  });
+  rows += ep(b, 'end');
+  const hlBox = hl
+    ? `<button class="hl" data-act="place" data-id="${hl.id}"><div><div class="tg">★ 本日主打</div><h3>${esc(hl.name)}</h3><div class="s">${st.length} 站${meta.title ? '・' + esc(meta.title) : ''}</div></div><span class="ring"><b style="font-family:var(--num);font-size:18px">${st.length}</b></span></button>`
+    : `<button class="hl" data-act="dayedit" data-n="${n}"><div><div class="tg">★ 本日主打</div><h3 style="opacity:.6">${st.length ? '點這裡選本日主打' : '先從景點池加入景點'}</h3><div class="s">${meta.title ? esc(meta.title) : mdw(dayDate(n))}</div></div><span class="ring"><b style="font-family:var(--num);font-size:18px">${st.length}</b></span></button>`;
+  return `<div class="pad">
+    ${hlBox}
+    ${warn ? `<div class="warn">${warn}</div>` : ''}
+    ${meta.note ? `<div class="daynote">${esc(meta.note)}</div>` : ''}
+    <div class="sl">今日行程 <em>拖曳 ⋮⋮ 調整順序</em></div>
+    <div id="stoplist">${rows}</div>
+    <button class="btn dark full" style="margin-top:14px" data-act="picker" data-n="${n}">＋ 從景點池加入</button>
+  </div>`;
+}
+
+/* ---------- 行前 ---------- */
+function viewPrep() {
+  const done = S.checklist.filter(c => c.done).length, tot = S.checklist.length;
+  const groups = [...new Set(S.checklist.map(c => c.group || '其他'))];
+  const sorted = groups.map(g => [g, S.checklist.filter(c => (c.group || '其他') === g).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))]);
+  return `<div class="pad">
+    <div class="big"><div class="n">${done}<span style="font-size:20px">/${tot}</span></div><div class="l">行前<br>準備進度</div><div class="r">全家共用<br>誰勾的都看得到</div></div>
+    <div class="bar"><i style="width:${tot ? done / tot * 100 : 0}%"></i></div>
+    ${sorted.map(([g, items]) => `<div class="sl">${esc(g)} <em>${items.filter(i => i.done).length}/${items.length}</em></div>` + items.map(c => `
+      <div class="chk ${c.done ? 'done' : ''}" data-act="chk" data-id="${c.id}">
+        <span class="box">${c.done ? '✓' : ''}</span>
+        <div style="flex:1;min-width:0"><div class="t">${esc(c.text)}</div>${c.detail ? `<div class="d">${esc(c.detail)}</div>` : ''}${c.done ? `<div class="by">✓ ${esc(mname(c.done.by))}・${new Date(c.done.at).getMonth() + 1}/${new Date(c.done.at).getDate()}</div>` : ''}</div>
+        <button class="ed" data-act="chkform" data-id="${c.id}" aria-label="編輯">✎</button>
+      </div>`).join('')).join('')}
+    <button class="btn full" style="margin-top:14px" data-act="chkform">＋ 新增項目</button>
+  </div>`;
+}
+
+/* ---------- 住宿 ---------- */
+function viewStay() {
+  const nights = Array.from({ length: N - 1 }, (_, i) => stayForNight(i + 1));
+  const list = [...S.stays].sort((a, b) => (a.checkin || '').localeCompare(b.checkin || ''));
+  const strip = nights.map((s, i) => `<div style="flex:1;text-align:center;padding:7px 2px;border-right:${i < N - 2 ? 'var(--b)' : '0'};background:${s ? `var(--${DAYC[i]})` : 'transparent'}"><div style="font-size:10.5px;font-weight:800">${md(dayDate(i + 1))} 晚</div><div style="font-size:11.5px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${s ? esc(s.area || s.name) : '待定'}</div></div>`).join('');
+  return `<div class="pad">
+    <div style="display:flex;border:var(--b);border-radius:16px;overflow:hidden;background:var(--card)">${strip}</div>
+    <div class="sl">住宿一覽 <em>${nights.filter(Boolean).length}/${N - 1} 晚已排</em></div>
+    ${list.length ? list.map(s => {
+      const nn = s.checkin && s.checkout ? Math.round((new Date(s.checkout) - new Date(s.checkin)) / 864e5) : 0;
+      return `<div class="stay"><h4>${esc(s.name)}<span class="badge" style="background:${s.booked ? 'var(--mint)' : 'var(--yellow-s)'}">${s.booked ? '已訂' : '待訂'}</span></h4>
+      <div class="n">${isoToMd(s.checkin)} → ${isoToMd(s.checkout)}　${nn} 晚　${esc(s.area || '')}</div>
+      <ul>${s.address ? `<li>📍 ${esc(s.address)}</li>` : ''}${s.inTime || s.outTime ? `<li>⏰ 入住 ${esc(s.inTime || '—')}／退房 ${esc(s.outTime || '—')}</li>` : ''}${s.parking ? `<li>🅿️ ${esc(s.parking)}</li>` : ''}${s.note ? `<li>💬 ${esc(s.note)}</li>` : ''}${hasLL(s) ? '' : '<li style="color:#A33A26">⚠ 還沒設定位置，地圖和車程會少這段</li>'}</ul>
+      <div class="acts"><a class="btn sm" href="${esc(gmapUrl(s))}" target="_blank" rel="noopener">Google 地圖</a><a class="btn sm" href="${esc(navUrl(s))}" target="_blank" rel="noopener">🧭 導航</a><button class="btn sm" data-act="stayform" data-id="${s.id}">✎ 編輯</button></div></div>`;
+    }).join('') : `<div class="empty-box">還沒有住宿<br>訂好房後按「＋ 新增住宿」，每天的起點終點會自動帶出來</div>`}
+    <button class="btn dark full" style="margin-top:14px" data-act="stayform">＋ 新增住宿</button>
+  </div>`;
+}
+
+/* ================= 登入畫面 ================= */
+function renderGate() {
+  const app = $('#app'); app.dataset.shell = ''; app.className = '';
+  let pick = me;
+  app.innerHTML = `<div class="gate">
+    <h1>${esc(TRIP.title)}<br><span>${md(dayDate(1))} → ${md(dayDate(N))}</span></h1>
+    <p>${isFirebase ? '輸入家庭通關碼，選你是誰，就能一起編輯。' : '示範模式：資料只存在這支手機。選你是誰就能開始。'}</p>
+    ${isFirebase ? `<div class="f"><label>家庭通關碼</label><input id="gcode" autocomplete="off" autocapitalize="off" placeholder="問耀文拿" value="${esc(code || new URLSearchParams(location.search).get('code') || '')}"></div>` : ''}
+    <div class="f"><label>我是…</label><div class="members">${MEMBERS.map(m => `<button class="mem ${pick === m.id ? 'on' : ''}" data-id="${m.id}"><span class="av" style="background:${m.color}">${esc(m.short)}</span>${esc(m.name)}</button>`).join('')}</div></div>
+    <button class="btn dark full" id="gok" style="margin-top:22px">進入 →</button>
+  </div>`;
+  app.querySelectorAll('.mem').forEach(b => b.onclick = () => { pick = b.dataset.id; app.querySelectorAll('.mem').forEach(x => x.classList.toggle('on', x === b)); });
+  $('#gok').onclick = async () => {
+    const c = isFirebase ? $('#gcode').value.trim() : 'demo';
+    if (isFirebase && !/^[\w-]{6,}$/.test(c)) return toast('通關碼至少 6 個英數字');
+    if (!pick) return toast('先選你是誰');
+    localStorage.setItem('okn:me', pick); me = pick;
+    if (isFirebase) { localStorage.setItem('okn:code', c); code = c; }
+    await boot();
+  };
+}
+
+/* ================= 地圖 ================= */
+let map, layer, lastFit = '';
+function initMap() {
+  map = L.map('map', { zoomControl: true, attributionControl: true }).setView([26.45, 127.85], 9);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19, subdomains: 'abcd',
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/">CARTO</a>',
+  }).addTo(map);
+  layer = L.layerGroup().addTo(map);
+  map.on('click', e => {
+    if (!UI.picking) return;
+    const { lat, lng } = e.latlng;
+    const pk = UI.picking; UI.picking = null;
+    pk.draft.lat = +lat.toFixed(6); pk.draft.lng = +lng.toFixed(6);
+    if (!pk.draft.region) pk.draft.region = guessRegion(lat, lng);
+    render();
+    (pk.kind === 'stay' ? openStayForm : openPlaceForm)(pk.id, pk.draft);
+  });
+}
+const dot = c => L.divIcon({ className: '', html: `<div class="mk" style="background:var(--${c})"></div>`, iconSize: [18, 18], iconAnchor: [9, 9] });
+const num = (t, bg, hl) => L.divIcon({ className: '', html: `<div class="mkn ${hl ? 'hl' : ''}" style="background:${bg}">${t}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] });
+
+function updateMap(r) {
+  if (!map) return;
+  layer.clearLayers();
+  const pts = [];
+  const tip = (m, t) => m.bindTooltip(esc(t), { direction: 'top', offset: [0, -10] });
+  if (r.v === 'pool') {
+    filteredPlaces().filter(hasLL).forEach(p => {
+      const m = L.marker([p.lat, p.lng], { icon: dot((CATS[p.cat] || CATS.other).c) }).addTo(layer);
+      tip(m, p.name); m.on('click', () => !UI.picking && openPlace(p.id)); pts.push([p.lat, p.lng]);
+    });
+    S.stays.filter(hasLL).forEach(s => { tip(L.marker([s.lat, s.lng], { icon: num('⌂', 'var(--card)') }).addTo(layer), s.name); });
+  }
+  if (r.v === 'stay') {
+    S.stays.filter(hasLL).forEach(s => { const m = L.marker([s.lat, s.lng], { icon: num('⌂', 'var(--sky)') }).addTo(layer); tip(m, s.name); pts.push([s.lat, s.lng]); });
+  }
+  if (r.v === 'day') {
+    const n = r.n, meta = dayMeta(n), a = endpoint('start', n), b = endpoint('end', n);
+    const line = [];
+    if (hasLL(a.stay)) { tip(L.marker([a.stay.lat, a.stay.lng], { icon: num('⌂', 'var(--card)') }).addTo(layer), a.stay.name); line.push([a.stay.lat, a.stay.lng]); }
+    dayStops(n).forEach((s, i) => {
+      const p = place(s.placeId); if (!hasLL(p)) return;
+      const m = L.marker([p.lat, p.lng], { icon: num(i + 1, `var(--${DAYC[n - 1]})`, meta.highlight === p.id), zIndexOffset: 100 }).addTo(layer);
+      tip(m, p.name); m.on('click', () => openPlace(p.id)); line.push([p.lat, p.lng]);
+    });
+    if (hasLL(b.stay)) { tip(L.marker([b.stay.lat, b.stay.lng], { icon: num('⌂', 'var(--lav)') }).addTo(layer), b.stay.name); line.push([b.stay.lat, b.stay.lng]); }
+    if (line.length > 1) L.polyline(line, { color: '#1E1D1B', weight: 2.5, dashArray: '6 7', opacity: .85 }).addTo(layer);
+    pts.push(...line);
+  }
+  setTimeout(() => {
+    map.invalidateSize();
+    const key = JSON.stringify([r, UI.cat, UI.region, UI.flag, UI.mapBig, pts.length]);
+    if (key !== lastFit) {
+      lastFit = key;
+      if (pts.length > 1) map.fitBounds(pts, { padding: [36, 36], maxZoom: 13 });
+      else if (pts.length === 1) map.setView(pts[0], 12);
+      else map.setView([26.45, 127.85], 9);
+    }
+  }, 60);
+}
+
+/* ================= 拖曳排序 ================= */
+let sortable;
+function initSortable(n) {
+  if (sortable) { sortable.destroy(); sortable = null; }
+  const el = $('#stoplist'); if (!el || !window.Sortable) return;
+  sortable = Sortable.create(el, {
+    draggable: '.stop[data-id]', handle: '.handle', animation: 150, ghostClass: 'sortable-ghost',
+    onEnd: () => {
+      const ids = [...el.querySelectorAll('.stop[data-id]')].map(x => x.dataset.id);
+      ids.forEach((id, i) => { const s = S.stops.find(x => x.id === id); if (s) s.order = i; });
+      act(() => store.batchUpdate('stops', ids.map((id, i) => [id, { order: i }])));
+      render();
+    },
+  });
+}
+
+/* ================= 底部面板 ================= */
+function openSheet(html) {
+  $('#sheet').innerHTML = `<div class="grab"></div>` + html;
+  $('#scrim').style.display = 'block';
+  requestAnimationFrame(() => { $('#scrim').classList.add('show'); $('#sheet').classList.add('show'); });
+}
+function closeSheet() {
+  $('#scrim').classList.remove('show'); $('#sheet').classList.remove('show');
+  setTimeout(() => { if (!$('#sheet').classList.contains('show')) $('#scrim').style.display = 'none'; }, 250);
+}
+$('#scrim').onclick = closeSheet;
+
+/* ---------- 景點詳情 ---------- */
+function openPlace(id) {
+  const p = place(id); if (!p) return;
+  const c = CATS[p.cat] || CATS.other, st = stopOf(id), w = wantIds(p), mine = !!(p.wants || {})[me];
+  const dayOpts = sel => Array.from({ length: N }, (_, i) => `<option value="${i + 1}" ${sel === i + 1 ? 'selected' : ''}>Day ${i + 1}　${mdw(dayDate(i + 1))}</option>`).join('');
+  const slotOpts = sel => SLOTS.map(s => `<option ${sel === s ? 'selected' : ''}>${s}</option>`).join('');
+  const sched = st
+    ? `<div class="sched"><div class="lbl">已排進行程</div><div class="row"><select class="grow" data-chg="stopday" data-id="${st.id}" style="border:var(--b);border-radius:12px;padding:8px;background:var(--card)">${dayOpts(st.day)}</select><select data-chg="stopslot" data-id="${st.id}" style="border:var(--b);border-radius:12px;padding:8px;background:var(--card)">${slotOpts(st.slot)}</select></div>
+       <div class="row" style="margin-top:8px"><button class="btn sm" data-act="go" data-v="#/day/${st.day}">看 Day ${st.day} →</button><button class="btn sm" data-act="sethl" data-id="${p.id}" data-n="${st.day}">${dayMeta(st.day).highlight === p.id ? '★ 已是主打' : '☆ 設為本日主打'}</button><button class="btn sm danger" data-act="unsched" data-id="${st.id}" style="margin-left:auto">移除</button></div></div>`
+    : `<div class="sched"><div class="lbl">排進行程</div><div class="row"><select class="grow" id="sday" style="border:var(--b);border-radius:12px;padding:8px;background:var(--card)">${dayOpts(+(sessionStorage.getItem('okn:lastday') || 1))}</select><select id="sslot" style="border:var(--b);border-radius:12px;padding:8px;background:var(--card)">${slotOpts('上午')}</select><button class="btn sm dark" data-act="sched" data-id="${p.id}">加入</button></div></div>`;
+  openSheet(`
+    <div class="sh"><div class="emo" style="background:var(--${c.c})">${c.emo}</div><div style="min-width:0"><h2>${esc(p.name)}</h2><p>${esc(p.region || '')}${p.region ? '・' : ''}${esc(mname(p.by))} 加的</p></div></div>
+    <div class="chips" style="margin-top:10px"><span class="chip" style="background:var(--${c.c}-s)">${esc(c.name)}</span>${p.elder ? '<span class="chip">👴 長輩友善</span>' : ''}${p.rain ? '<span class="chip" style="background:var(--lav-s)">☔ 雨天可</span>' : ''}${hasLL(p) ? '' : '<span class="chip" style="background:var(--coral-s)">⚠ 沒有位置</span>'}</div>
+    <a class="gbtn" href="${esc(gmapUrl(p))}" target="_blank" rel="noopener"><span class="g">G</span><span><b>在 Google 地圖看詳情</b><small>照片・評論・營業時間・電話</small></span><span class="arr">↗</span></a>
+    <div class="two">
+      <div class="tile"><div class="l">MAPCODE</div><div class="mono">${p.mapcode ? esc(p.mapcode) : '<span style="color:var(--muted);font-size:13px">未填</span>'}</div></div>
+      <div class="tile"><div class="l">停留</div><div class="n">${p.stay ? esc(minsLabel(p.stay)) : '<span style="font-size:13px;color:var(--muted)">未填</span>'}</div></div>
+      <div class="tile" style="grid-column:1/-1"><div class="l">想去（${w.length}）</div><div class="avs" style="margin-top:6px">${w.length ? w.map(avatar).join('') : '<span style="font-size:12px;color:var(--muted);font-weight:700;margin-left:-5px">還沒有人按想去</span>'}</div></div>
+    </div>
+    ${p.note ? `<div class="note">💬 ${esc(p.note)}</div>` : ''}
+    ${sched}
+    <div class="acts3"><a href="${esc(navUrl(p))}" target="_blank" rel="noopener" style="background:var(--ink);color:#fff">🧭 導航</a><button data-act="placeform" data-id="${p.id}">✎ 編輯</button><button data-act="want" data-id="${p.id}" style="background:${mine ? 'var(--coral)' : 'var(--card)'}">${mine ? '♥ 想去' : '♡ 想去'}</button></div>
+  `);
+}
+
+/* ---------- 位置欄位（景點、住宿共用） ---------- */
+function locField(d) {
+  return `<div class="f"><label>位置（地圖和車程用）</label>
+    <div class="locbox"><span id="locstat">${hasLL(d) ? `✓ 已設定 ${d.lat.toFixed(4)}, ${d.lng.toFixed(4)}` : '⚠ 還沒有位置'}</span></div>
+    <div class="row" style="margin-top:8px"><button type="button" class="btn sm" data-act="geosearch">🔍 用名稱搜尋</button><button type="button" class="btn sm" data-act="pickmap">📍 在地圖上點</button>${hasLL(d) ? '<button type="button" class="btn sm danger" data-act="clearloc">清除</button>' : ''}</div>
+    <div class="results" id="georesults"></div>
+    <div class="hint">貼上含座標的 Google 地圖網址會自動抓位置；搜不到可以試日文或英文名稱，例如「美ら海水族館」。</div></div>`;
+}
+let draft = null; // 目前表單草稿
+function readForm() {
+  const f = $('#sheet form'); if (!f) return draft;
+  const fd = new FormData(f);
+  for (const [k, v] of fd.entries()) draft[k] = typeof v === 'string' ? v.trim() : v;
+  f.querySelectorAll('input[type=checkbox]').forEach(cb => { draft[cb.name] = cb.checked; });
+  return draft;
+}
+function setLoc(lat, lng) {
+  draft.lat = +(+lat).toFixed(6); draft.lng = +(+lng).toFixed(6);
+  const s = $('#locstat'); if (s) s.textContent = `✓ 已設定 ${draft.lat.toFixed(4)}, ${draft.lng.toFixed(4)}`;
+  const rs = $('#sheet select[name=region]'); if (rs && !draft.regionTouched) { rs.value = guessRegion(draft.lat, draft.lng); }
+}
+async function geoSearch() {
+  readForm();
+  const q = (draft.name || '').trim(); const box = $('#georesults');
+  if (!q) return toast('先填名稱');
+  box.innerHTML = '<div class="hint">搜尋中…</div>';
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=jp&viewbox=127.0,27.2,128.6,25.8&bounded=1&accept-language=zh-TW,ja&q=${encodeURIComponent(q)}`;
+    const res = await (await fetch(url)).json();
+    if (!res.length) { box.innerHTML = '<div class="hint">找不到。試試日文／英文名稱，或用「在地圖上點」。</div>'; return; }
+    box.innerHTML = res.map(r => `<button type="button" data-act="georesult" data-lat="${r.lat}" data-lng="${r.lon}"><b>${esc(r.name || r.display_name.split(',')[0])}</b><br><small>${esc(r.display_name)}</small></button>`).join('');
+  } catch { box.innerHTML = '<div class="hint">搜尋失敗，請用「在地圖上點」。</div>'; }
+}
+
+/* ---------- 景點表單 ---------- */
+function openPlaceForm(id, d) {
+  const p = id ? place(id) : null;
+  draft = d || { ...(p || { cat: 'sight', stay: 60 }) };
+  draft._kind = 'place'; draft._id = id || null;
+  openSheet(`<form onsubmit="return false">
+    <h2 style="font-size:20px;font-weight:900">${p ? '編輯景點' : '新增景點'}</h2>
+    <div class="f"><label>名稱 *</label><input name="name" value="${esc(draft.name || '')}" placeholder="例如：美麗海水族館" required></div>
+    <div class="f"><label>Google 地圖連結（選填）</label><input name="gmap" value="${esc(draft.gmap || '')}" placeholder="在 Google 地圖按「分享」複製貼上" inputmode="url" data-chg="gmaplink"></div>
+    ${locField(draft)}
+    <div class="f"><label>分類</label><div class="toggle">${Object.entries(CATS).map(([k, c]) => `<label><input type="radio" name="cat" value="${k}" ${draft.cat === k ? 'checked' : ''}><span class="chip">${c.emo} ${c.name}</span></label>`).join('')}</div></div>
+    <div class="f2"><div class="f"><label>地區</label><select name="region" data-chg="regiontouch">${REGIONS.map(r => `<option ${draft.region === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+      <div class="f"><label>停留時間</label><select name="stay">${STAYMIN.map(m => `<option value="${m}" ${+draft.stay === m ? 'selected' : ''}>${minsLabel(m)}</option>`).join('')}</select></div></div>
+    <div class="f"><label>Mapcode（選填，租車導航用）</label><input name="mapcode" value="${esc(draft.mapcode || '')}" placeholder="例如 553 075 797*88" inputmode="numeric"></div>
+    <div class="f"><label>標籤</label><div class="toggle"><label><input type="checkbox" name="elder" ${draft.elder ? 'checked' : ''}><span class="chip">👴 長輩友善</span></label><label><input type="checkbox" name="rain" ${draft.rain ? 'checked' : ''}><span class="chip">☔ 雨天可</span></label></div></div>
+    <div class="f"><label>備註</label><textarea name="note" placeholder="營業時間、門票、要注意的事…">${esc(draft.note || '')}</textarea></div>
+    <div class="formacts">${p ? '<button type="button" class="btn danger" data-act="delplace" style="flex:0 0 auto">刪除</button>' : ''}<button type="button" class="btn" data-act="close">取消</button><button type="button" class="btn dark" data-act="saveplace">儲存</button></div>
+  </form>`);
+}
+async function savePlace() {
+  readForm();
+  if (!draft.name) return toast('名稱要填');
+  const data = {
+    name: draft.name, gmap: safeUrl(draft.gmap), cat: draft.cat || 'other', region: draft.region || '',
+    stay: +draft.stay || 0, mapcode: draft.mapcode || '', elder: !!draft.elder, rain: !!draft.rain, note: draft.note || '',
+    lat: hasLL(draft) ? draft.lat : null, lng: hasLL(draft) ? draft.lng : null, updatedBy: me, updatedAt: Date.now(),
+  };
+  const id = draft._id;
+  if (id) await act(() => store.update('places', id, data), '已更新');
+  else await act(() => store.add('places', { ...data, by: me, createdAt: Date.now(), wants: { [me]: true } }), '已加入景點池');
+  closeSheet();
+}
+
+/* ---------- 住宿表單 ---------- */
+function openStayForm(id, d) {
+  const s = id ? S.stays.find(x => x.id === id) : null;
+  const dates = Array.from({ length: N }, (_, i) => iso(dayDate(i + 1)));
+  draft = d || { ...(s || { checkin: dates[0], checkout: dates[1], inTime: '15:00', outTime: '11:00' }) };
+  draft._kind = 'stay'; draft._id = id || null;
+  const opt = (v, arr) => arr.map(x => `<option value="${x}" ${v === x ? 'selected' : ''}>${mdw(new Date(x + 'T00:00:00'))}</option>`).join('');
+  openSheet(`<form onsubmit="return false">
+    <h2 style="font-size:20px;font-weight:900">${s ? '編輯住宿' : '新增住宿'}</h2>
+    <div class="f"><label>住宿名稱 *</label><input name="name" value="${esc(draft.name || '')}" placeholder="飯店或民宿名稱"></div>
+    <div class="f2"><div class="f"><label>入住日</label><select name="checkin">${opt(draft.checkin, dates.slice(0, -1))}</select></div><div class="f"><label>退房日</label><select name="checkout">${opt(draft.checkout, dates.slice(1))}</select></div></div>
+    <div class="f2"><div class="f"><label>地區</label><select name="area">${REGIONS.map(r => `<option ${draft.area === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+      <div class="f"><label>狀態</label><div class="toggle"><label><input type="checkbox" name="booked" ${draft.booked ? 'checked' : ''}><span class="chip">✓ 已訂好</span></label></div></div></div>
+    <div class="f"><label>Google 地圖連結（選填）</label><input name="gmap" value="${esc(draft.gmap || '')}" inputmode="url" data-chg="gmaplink"></div>
+    ${locField(draft)}
+    <div class="f"><label>地址</label><input name="address" value="${esc(draft.address || '')}"></div>
+    <div class="f2"><div class="f"><label>入住時間</label><input name="inTime" value="${esc(draft.inTime || '')}" placeholder="15:00"></div><div class="f"><label>退房時間</label><input name="outTime" value="${esc(draft.outTime || '')}" placeholder="11:00"></div></div>
+    <div class="f"><label>停車</label><input name="parking" value="${esc(draft.parking || '')}" placeholder="免費／一晚 ¥1,000／要預約"></div>
+    <div class="f"><label>備註</label><textarea name="note">${esc(draft.note || '')}</textarea></div>
+    <div class="formacts">${s ? '<button type="button" class="btn danger" data-act="delstay" style="flex:0 0 auto">刪除</button>' : ''}<button type="button" class="btn" data-act="close">取消</button><button type="button" class="btn dark" data-act="savestay">儲存</button></div>
+  </form>`);
+}
+async function saveStay() {
+  readForm();
+  if (!draft.name) return toast('名稱要填');
+  if (draft.checkout <= draft.checkin) return toast('退房日要在入住日之後');
+  const data = { name: draft.name, checkin: draft.checkin, checkout: draft.checkout, area: draft.area || '', booked: !!draft.booked, gmap: safeUrl(draft.gmap),
+    address: draft.address || '', inTime: draft.inTime || '', outTime: draft.outTime || '', parking: draft.parking || '', note: draft.note || '',
+    lat: hasLL(draft) ? draft.lat : null, lng: hasLL(draft) ? draft.lng : null, updatedBy: me, updatedAt: Date.now() };
+  if (draft._id) await act(() => store.update('stays', draft._id, data), '已更新');
+  else await act(() => store.add('stays', { ...data, by: me, createdAt: Date.now() }), '已新增住宿');
+  closeSheet();
+}
+
+/* ---------- 其他面板 ---------- */
+function openStayInfo(id) {
+  const s = S.stays.find(x => x.id === id); if (!s) return;
+  openSheet(`<div class="sh"><div class="emo" style="background:var(--sky)">🏨</div><div><h2>${esc(s.name)}</h2><p>${isoToMd(s.checkin)} → ${isoToMd(s.checkout)}　${esc(s.area || '')}</p></div></div>
+    <ul style="list-style:none;margin-top:12px;font-size:13px;line-height:1.8">${s.address ? `<li>📍 ${esc(s.address)}</li>` : ''}<li>⏰ 入住 ${esc(s.inTime || '—')}／退房 ${esc(s.outTime || '—')}</li>${s.parking ? `<li>🅿️ ${esc(s.parking)}</li>` : ''}</ul>
+    ${s.note ? `<div class="note">💬 ${esc(s.note)}</div>` : ''}
+    <div class="acts3"><a href="${esc(navUrl(s))}" target="_blank" rel="noopener" style="background:var(--ink);color:#fff">🧭 導航</a><a href="${esc(gmapUrl(s))}" target="_blank" rel="noopener">Google 地圖</a><button data-act="stayform" data-id="${s.id}">✎ 編輯</button></div>`);
+}
+function openDayEdit(n) {
+  const m = dayMeta(n), st = dayStops(n);
+  openSheet(`<form onsubmit="return false"><h2 style="font-size:20px;font-weight:900">Day ${n}　${mdw(dayDate(n))}</h2>
+    <div class="f"><label>這天的標題</label><input name="title" value="${esc(m.title || '')}" placeholder="例如：西海岸北上・美麗海"></div>
+    <div class="f"><label>本日主打</label><select name="highlight"><option value="">（不設定）</option>${st.map(s => { const p = place(s.placeId); return `<option value="${p.id}" ${m.highlight === p.id ? 'selected' : ''}>${esc(p.name)}</option>`; }).join('')}</select>${st.length ? '' : '<div class="hint">先把景點加進這天，才能選主打。</div>'}</div>
+    <div class="f"><label>這天的備註</label><textarea name="note" placeholder="集合時間、提醒…">${esc(m.note || '')}</textarea></div>
+    <div class="formacts"><button type="button" class="btn" data-act="close">取消</button><button type="button" class="btn dark" data-act="saveday" data-n="${n}">儲存</button></div></form>`);
+}
+function openPicker(n) {
+  const lastSlot = dayStops(n).slice(-1)[0]?.slot || '上午';
+  const list = [...S.places].sort((a, b) => (!!stopOf(a.id) - !!stopOf(b.id)) || wantIds(b).length - wantIds(a).length);
+  openSheet(`<h2 style="font-size:20px;font-weight:900">加入 Day ${n}</h2>
+    <div class="f"><label>時段</label><div class="toggle">${SLOTS.map(s => `<label><input type="radio" name="pslot" value="${s}" ${s === lastSlot ? 'checked' : ''}><span class="chip">${s}</span></label>`).join('')}</div></div>
+    <div class="f"><label>點景點就會加入（已排在別天的會移過來）</label></div>
+    ${list.length ? list.map(p => { const st = stopOf(p.id), c = CATS[p.cat] || CATS.other, here = st && st.day === n;
+      return `<button class="pc" ${here ? 'disabled style="opacity:.45"' : ''} data-act="pickadd" data-id="${p.id}" data-n="${n}"><div class="emo" style="background:var(--${c.c})">${c.emo}</div><div style="min-width:0"><h4>${esc(p.name)}</h4><div class="m">${esc(p.region || '')}　♥ ${wantIds(p).length}</div></div><div class="r">${st ? `<span class="dtag" style="background:var(--${DAYC[st.day - 1]})">${here ? '已在這天' : 'Day ' + st.day}</span>` : '<span class="want">＋</span>'}</div></button>`; }).join('')
+      : `<div class="empty-box">景點池是空的，先到「景點」頁新增吧</div>`}`);
+}
+function openChkForm(id) {
+  const c = id ? S.checklist.find(x => x.id === id) : null;
+  const groups = [...new Set(S.checklist.map(x => x.group).filter(Boolean))];
+  openSheet(`<form onsubmit="return false"><h2 style="font-size:20px;font-weight:900">${c ? '編輯項目' : '新增項目'}</h2>
+    <div class="f"><label>項目 *</label><input name="text" value="${esc(c?.text || '')}"></div>
+    <div class="f"><label>說明</label><textarea name="detail">${esc(c?.detail || '')}</textarea></div>
+    <div class="f"><label>分類</label><input name="group" list="glist" value="${esc(c?.group || groups[0] || '其他')}"><datalist id="glist">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist></div>
+    <div class="formacts">${c ? `<button type="button" class="btn danger" data-act="delchk" data-id="${c.id}" style="flex:0 0 auto">刪除</button>` : ''}<button type="button" class="btn" data-act="close">取消</button><button type="button" class="btn dark" data-act="savechk" data-id="${c?.id || ''}">儲存</button></div></form>`);
+}
+function openSettings() {
+  const share = location.origin + location.pathname + (isFirebase && code ? `?code=${encodeURIComponent(code)}` : '');
+  openSheet(`<h2 style="font-size:20px;font-weight:900">我是…</h2>
+    <div class="members">${MEMBERS.map(m => `<button class="mem ${me === m.id ? 'on' : ''}" data-act="setme" data-id="${m.id}"><span class="av" style="background:${m.color}">${esc(m.short)}</span>${esc(m.name)}</button>`).join('')}</div>
+    <div class="sched" style="margin-top:16px"><div class="lbl">${isFirebase ? '全家同步中' : '示範模式'}</div><div style="font-size:12.5px;line-height:1.6;font-weight:700">${isFirebase ? `家庭通關碼：<span class="mono" style="font-size:13px">${esc(code)}</span><br>把下面的連結傳給家人，打開就會自動帶入通關碼。` : '資料只存在這支手機。設定 Firebase 後全家才會同步。'}</div>
+      ${isFirebase ? `<button class="btn sm" style="margin-top:8px" data-act="copy" data-v="${esc(share)}">複製分享連結</button>` : ''}</div>
+    <div class="row" style="margin-top:14px"><button class="btn sm" data-act="export">⤓ 匯出備份</button>${isFirebase ? '<button class="btn sm danger" data-act="logout" style="margin-left:auto">換通關碼</button>' : ''}</div>`);
+}
+
+/* ================= 事件 ================= */
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
+  const a = el.dataset.act, id = el.dataset.id, n = +el.dataset.n;
+  if (a === 'noop') return;
+  if (el.tagName !== 'A') e.preventDefault();
+  switch (a) {
+    case 'go': closeSheet(); go(el.dataset.v); break;
+    case 'close': closeSheet(); break;
+    case 'settings': openSettings(); break;
+    case 'share': case 'copy': {
+      const url = el.dataset.v || location.origin + location.pathname;
+      if (navigator.share && a === 'share') navigator.share({ title: TRIP.title, url }).catch(() => {});
+      else { try { await navigator.clipboard.writeText(url); toast('已複製連結'); } catch { toast(url); } }
+      break;
+    }
+    case 'setme': me = id; localStorage.setItem('okn:me', id); closeSheet(); render(); toast(`你現在是 ${mname(id)}`); break;
+    case 'logout': localStorage.removeItem('okn:code'); location.href = location.pathname; break;
+    case 'export': {
+      const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+      const u = URL.createObjectURL(blob); const l = document.createElement('a'); l.href = u; l.download = `okinawa-backup-${iso(new Date())}.json`; l.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); break;
+    }
+    case 'mapbig': UI.mapBig = !UI.mapBig; render(); break;
+    case 'filter': UI[el.dataset.k] = el.dataset.v; render(); break;
+    case 'place': openPlace(id || el.dataset.pid); break;
+    case 'placeform': openPlaceForm(id); break;
+    case 'saveplace': await savePlace(); break;
+    case 'delplace': {
+      if (!confirm('確定刪除這個景點？排進行程的也會一起移除。')) break;
+      const st = stopOf(draft._id); if (st) await act(() => store.remove('stops', st.id));
+      await act(() => store.remove('places', draft._id), '已刪除'); closeSheet(); break;
+    }
+    case 'want': { const p = place(id); const on = !(p.wants || {})[me]; await act(() => store.update('places', id, { ['wants.' + me]: on ? true : null })); openPlace(id); break; }
+    case 'sched': {
+      const day = +$('#sday').value, slot = $('#sslot').value;
+      await act(() => store.add('stops', { placeId: id, day, slot, order: dayStops(day).length, by: me }), `已排進 Day ${day}`); openPlace(id); break;
+    }
+    case 'unsched': await act(() => store.remove('stops', id), '已從行程移除'); closeSheet(); break;
+    case 'sethl': { const cur = dayMeta(n).highlight; await act(() => store.set('days', 'd' + n, { highlight: cur === id ? '' : id }), cur === id ? '已取消主打' : '已設為本日主打'); openPlace(id); break; }
+    case 'picker': openPicker(n); break;
+    case 'pickadd': {
+      const slot = document.querySelector('input[name=pslot]:checked')?.value || '上午';
+      const st = stopOf(id); const order = dayStops(n).length;
+      if (st) await act(() => store.update('stops', st.id, { day: n, slot, order }), '已移到這天');
+      else await act(() => store.add('stops', { placeId: id, day: n, slot, order, by: me }), '已加入');
+      openPicker(n); break;
+    }
+    case 'dayedit': openDayEdit(n); break;
+    case 'saveday': {
+      const f = new FormData($('#sheet form'));
+      await act(() => store.set('days', 'd' + n, { title: f.get('title').trim(), highlight: f.get('highlight'), note: f.get('note').trim() }), '已儲存'); closeSheet(); break;
+    }
+    case 'chk': {
+      const c = S.checklist.find(x => x.id === id);
+      await act(() => store.update('checklist', id, { done: c.done ? null : { by: me, at: Date.now() } })); break;
+    }
+    case 'chkform': openChkForm(id); break;
+    case 'savechk': {
+      const f = new FormData($('#sheet form')); const text = f.get('text').trim(); if (!text) return toast('項目要填');
+      const data = { text, detail: f.get('detail').trim(), group: f.get('group').trim() || '其他' };
+      if (id) await act(() => store.update('checklist', id, data), '已更新');
+      else await act(() => store.add('checklist', { ...data, order: S.checklist.length + 1, done: null, by: me }), '已新增');
+      closeSheet(); break;
+    }
+    case 'delchk': if (confirm('刪除這個項目？')) { await act(() => store.remove('checklist', id), '已刪除'); closeSheet(); } break;
+    case 'stayform': openStayForm(id); break;
+    case 'stayinfo': openStayInfo(id); break;
+    case 'savestay': await saveStay(); break;
+    case 'delstay': if (confirm('刪除這間住宿？')) { await act(() => store.remove('stays', draft._id), '已刪除'); closeSheet(); } break;
+    case 'geosearch': await geoSearch(); break;
+    case 'georesult': setLoc(el.dataset.lat, el.dataset.lng); $('#georesults').innerHTML = ''; toast('已設定位置'); break;
+    case 'clearloc': readForm(); draft.lat = draft.lng = null; (draft._kind === 'stay' ? openStayForm : openPlaceForm)(draft._id, draft); break;
+    case 'cancelpick': { const pk = UI.picking; UI.picking = null; render(); if (pk) (pk.kind === 'stay' ? openStayForm : openPlaceForm)(pk.id, pk.draft); break; }
+    case 'pickmap': {
+      readForm(); UI.picking = { kind: draft._kind, id: draft._id, draft };
+      closeSheet();
+      const r = route();
+      if (!['pool', 'day', 'stay'].includes(r.v)) go(draft._kind === 'stay' ? '#/stay' : '#/pool');
+      render(); $('#map').scrollIntoView({ behavior: 'smooth', block: 'center' }); break;
+    }
+  }
+});
+document.addEventListener('change', async e => {
+  const el = e.target.closest('[data-chg]'); if (!el) return;
+  const k = el.dataset.chg;
+  if (k === 'gmaplink') { const ll = parseCoords(el.value); if (ll) { setLoc(ll.lat, ll.lng); toast('已從連結抓到位置'); } }
+  if (k === 'regiontouch') draft.regionTouched = true;
+  if (k === 'stopday') { const day = +el.value; await act(() => store.update('stops', el.dataset.id, { day, order: dayStops(day).length }), `已移到 Day ${day}`); }
+  if (k === 'stopslot') await act(() => store.update('stops', el.dataset.id, { slot: el.value }), '已更新時段');
+});
+document.addEventListener('input', e => { if (e.target.name === 'gmap') { const ll = parseCoords(e.target.value); if (ll && draft) setLoc(ll.lat, ll.lng); } });
+
+/* ================= 啟動 ================= */
+let rerender = 0;
+function schedule() { cancelAnimationFrame(rerender); rerender = requestAnimationFrame(render); }
+
+async function seedIfNeeded() {
+  if (!loaded.has('checklist') || !loaded.has('days')) return;
+  if (S.checklist.length || S.days.find(d => d.id === 'meta')?.seeded) return;
+  await store.set('days', 'meta', { seeded: true });
+  await Promise.all(SEED.map(([group, text, detail], i) => store.set('checklist', 'seed' + String(i).padStart(2, '0'), { group, text, detail, order: i, done: null, by: 'system' })));
+}
+
+async function boot() {
+  try { store = await createStore(isFirebase ? code : 'demo'); }
+  catch (e) { console.error(e); renderGate(); toast('連線失敗：' + (e.code || e.message)); return; }
+  render();
+  COLLS.forEach(c => store.subscribe(c, list => { S[c] = list; loaded.add(c); seedIfNeeded(); schedule(); },
+    err => { toast(err.code === 'permission-denied' ? '沒有權限：請確認通關碼與 Firebase 規則' : '同步錯誤：' + err.code); }));
+}
+
+(function start() {
+  const qc = new URLSearchParams(location.search).get('code');
+  if (qc && isFirebase && !code) { /* 帶入分享連結的通關碼，等使用者選身分 */ }
+  if (!me || (isFirebase && !code)) renderGate(); else boot();
+})();
