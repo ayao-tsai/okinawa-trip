@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS } from './config.js?v=2';
-import { createStore, isFirebase, COLLS } from './store.js?v=2';
-import { SPOTS } from './spots.js?v=2';
+import { TRIP, MEMBERS } from './config.js?v=3';
+import { createStore, isFirebase, COLLS } from './store.js?v=3';
+import { SPOTS } from './spots.js?v=3';
 
 /* ================= 常數 ================= */
 const CATS = {
@@ -554,15 +554,33 @@ async function runQA(text) {
   const my = ++QA.seq;
   QA.loading = q.length >= 2; renderQA(q);
   if (q.length < 2) return;
+  const merge = list => {
+    const add = list.filter(r => r.name && !QA.results.some(x => hasLL(x) && Math.abs(x.lat - r.lat) < 0.002 && Math.abs(x.lng - r.lng) < 0.002));
+    QA.results = [...QA.results, ...add].slice(0, 10);
+  };
+  const photon = (async () => {
+    try {
+      const res = await (await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&bbox=126.8,25.8,128.6,27.3`)).json();
+      if (my !== QA.seq) return;
+      merge((res.features || []).map(f => {
+        const p = f.properties, [lng, lat] = f.geometry.coordinates;
+        return { name: p.name || q, lat, lng, cat: photonCat(p), region: guessRegion(lat, lng), sub: [guessRegion(lat, lng), p.city || p.county || '', '地圖資料'].filter(Boolean).join('・') };
+      }));
+      renderQA(q);
+    } catch {}
+  })();
+  // Nominatim 中文比較準，但不能邊打邊查：停手 1 秒後才查
+  await new Promise(r => setTimeout(r, 900));
+  if (my !== QA.seq) return;
   try {
-    const res = await (await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&bbox=126.8,25.8,128.6,27.3`)).json();
+    const res = await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=jp&viewbox=126.8,27.3,128.6,25.8&bounded=1&accept-language=zh-TW,ja&q=${encodeURIComponent(q)}`)).json();
     if (my !== QA.seq) return;
-    const online = (res.features || []).map(f => {
-      const p = f.properties, [lng, lat] = f.geometry.coordinates;
-      return { name: p.name || q, lat, lng, cat: photonCat(p), region: guessRegion(lat, lng), sub: [guessRegion(lat, lng), p.city || p.county || p.district || '', '地圖資料'].filter(Boolean).join('・') };
-    }).filter(r => r.name && !QA.results.some(x => Math.abs(x.lat - r.lat) < 0.002 && Math.abs(x.lng - r.lng) < 0.002));
-    QA.results = [...QA.results, ...online].slice(0, 10);
+    merge(res.map(r => {
+      const lat = +r.lat, lng = +r.lon;
+      return { name: r.name || r.display_name.split(',')[0], lat, lng, cat: photonCat({ osm_key: r.category, osm_value: r.type }), region: guessRegion(lat, lng), sub: [guessRegion(lat, lng), '地圖資料'].join('・') };
+    }));
   } catch {}
+  await photon;
   if (my !== QA.seq) return;
   QA.loading = false; renderQA(q);
 }
