@@ -94,7 +94,7 @@ a{color:inherit}
 .btn.full{width:100%}
 .btn.danger{color:#A33A26}
 .row{display:flex;gap:8px;align-items:center}
-.row > .grow{flex:1}
+.row > .grow,.row .grow{flex:1}
 
 /* ---------- place cards ---------- */
 .pc{display:flex;gap:11px;align-items:center;background:var(--card);border:var(--b);border-radius:18px;padding:10px 12px;margin-top:8px;width:100%;text-align:left}
@@ -214,3 +214,12 @@ a{color:inherit}
   #app.wide .tabs{left:auto;transform:none;width:452px;right:max(14px,calc((100vw - 1180px)/2 + 14px))}
   #app.wide .head .hbar,#app.wide .head .dates{max-width:520px;margin:0 auto}
 }
+
+/* Google 地圖嵌入預覽 */
+.gembed{position:relative;border:var(--b);border-radius:18px;overflow:hidden;margin-top:12px;height:290px;background:#E8EEE6}
+.gembed iframe{position:absolute;left:0;top:0;width:420px;height:420px;border:0;transform-origin:0 0}
+.gembed .lb{position:absolute;right:8px;bottom:8px;background:var(--ink);color:#fff;font-size:10px;font-weight:800;padding:2px 8px;border-radius:6px;pointer-events:none}
+.glink{display:block;text-align:right;font-size:12px;font-weight:800;margin-top:6px;color:var(--ink)}
+.gsearch{display:flex;align-items:center;gap:10px;border:var(--b);border-radius:16px;padding:10px 12px;background:var(--sky);margin-top:10px;font-weight:800;font-size:13.5px;text-decoration:none}
+.gsearch small{display:block;font-weight:700;font-size:11px;opacity:.75}
+.gsearch .g{width:32px;height:32px;flex:0 0 32px;border-radius:50%;background:var(--card);border:var(--b);display:flex;align-items:center;justify-content:center;font-weight:900}

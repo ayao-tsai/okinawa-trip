@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS } from './config.js?v=3';
-import { createStore, isFirebase, COLLS } from './store.js?v=3';
-import { SPOTS } from './spots.js?v=3';
+import { TRIP, MEMBERS } from './config.js?v=4';
+import { createStore, isFirebase, COLLS } from './store.js?v=4';
+import { SPOTS } from './spots.js?v=4';
 
 /* ================= 常數 ================= */
 const CATS = {
@@ -88,6 +88,19 @@ function driveMin(a, b) {
   return Math.max(5, Math.round(km / 40 * 60 / 5) * 5);
 }
 const gmapUrl = p => safeUrl(p.gmap) || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + (p.address ? ' ' + p.address : ' 沖繩'))}`;
+function gEmbed(p) {
+  const q = hasLL(p) && !p.name ? `${p.lat},${p.lng}` : `${p.name}${/沖|okinawa/i.test(p.name) ? '' : ' 沖縄'}`;
+  const src = `https://www.google.com/maps?q=${encodeURIComponent(q)}${hasLL(p) ? `&ll=${p.lat},${p.lng}&z=15` : ''}&output=embed&hl=zh-TW`;
+  return `<div class="gembed"><iframe loading="lazy" src="${esc(src)}" title="Google 地圖"></iframe><span class="lb">Google 地圖</span></div>`;
+}
+function fitEmbeds() {
+  document.querySelectorAll('.gembed').forEach(el => {
+    const w = el.clientWidth; if (!w) return;
+    const s = Math.min(1, w / 420), f = el.querySelector('iframe');
+    f.style.transform = `scale(${s})`; el.style.height = Math.round(420 * s * 0.82) + 'px';
+  });
+}
+window.addEventListener('resize', fitEmbeds);
 const navUrl = p => `https://www.google.com/maps/dir/?api=1&destination=${hasLL(p) ? p.lat + ',' + p.lng : encodeURIComponent(p.name + ' 沖繩')}&travelmode=driving`;
 
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200); }
@@ -421,7 +434,7 @@ function initSortable(n) {
 function openSheet(html) {
   $('#sheet').innerHTML = `<div class="grab"></div>` + html;
   $('#scrim').style.display = 'block';
-  requestAnimationFrame(() => { $('#scrim').classList.add('show'); $('#sheet').classList.add('show'); });
+  requestAnimationFrame(() => { $('#scrim').classList.add('show'); $('#sheet').classList.add('show'); fitEmbeds(); });
 }
 function closeSheet() {
   $('#scrim').classList.remove('show'); $('#sheet').classList.remove('show');
@@ -442,7 +455,8 @@ function openPlace(id) {
   openSheet(`
     <div class="sh"><div class="emo" style="background:var(--${c.c})">${c.emo}</div><div style="min-width:0"><h2>${esc(p.name)}</h2><p>${esc(p.region || '')}${p.region ? '・' : ''}${esc(mname(p.by))} 加的</p></div></div>
     <div class="chips" style="margin-top:10px"><span class="chip" style="background:var(--${c.c}-s)">${esc(c.name)}</span>${p.elder ? '<span class="chip">👴 長輩友善</span>' : ''}${p.rain ? '<span class="chip" style="background:var(--lav-s)">☔ 雨天可</span>' : ''}${hasLL(p) ? '' : '<span class="chip" style="background:var(--coral-s)">⚠ 沒有位置</span>'}</div>
-    <a class="gbtn" href="${esc(gmapUrl(p))}" target="_blank" rel="noopener"><span class="g">G</span><span><b>在 Google 地圖看詳情</b><small>照片・評論・營業時間・電話</small></span><span class="arr">↗</span></a>
+    ${gEmbed(p)}
+    <a class="glink" href="${esc(gmapUrl(p))}" target="_blank" rel="noopener">看照片、評論、營業時間 ↗</a>
     <div class="two">
       <div class="tile"><div class="l">MAPCODE</div><div class="mono">${p.mapcode ? esc(p.mapcode) : '<span style="color:var(--muted);font-size:13px">未填</span>'}</div></div>
       <div class="tile"><div class="l">停留</div><div class="n">${p.stay ? esc(minsLabel(p.stay)) : '<span style="font-size:13px;color:var(--muted)">未填</span>'}</div></div>
@@ -508,14 +522,13 @@ function photonCat(p) {
   return 'sight';
 }
 function inPool(r) { return S.places.find(p => norm(p.name) === norm(r.name) || (hasLL(p) && hasLL(r) && Math.abs(p.lat - r.lat) < 0.0008 && Math.abs(p.lng - r.lng) < 0.0008)); }
-function openQuickAdd(at) {
-  QA.at = at || null; QA.link = ''; QA.results = [];
+function openQuickAdd(at, keep) {
+  QA.at = at || null; if (!keep) { QA.link = ''; QA.results = []; QA.q = ''; }
   openSheet(`<h2 style="font-size:20px;font-weight:900">${QA.at ? '在這個位置新增景點' : '新增景點'}</h2>
     <div class="f" style="margin-top:10px"><input id="qa" autocomplete="off" enterkeyhint="search" placeholder="${QA.at ? '景點名稱' : '打景點名稱，或貼上 Google 地圖分享'}" style="font-size:16px;padding:13px 14px"></div>
-    ${QA.at ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">📍 位置已選好，取個名字就能加入</div>' : '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">例如「美麗海」「古宇利」「國際通」，點一下就加入；可以連續加好幾個</div>'}
+    ${QA.at ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">📍 位置已選好，取個名字就能加入</div>' : '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">例如「美麗海」「古宇利」「拉麵」，點結果先看 Google 地圖資訊，再決定要不要加入</div>'}
     <div id="qares"></div>`);
-  setTimeout(() => $('#qa')?.focus(), 280);
-  renderQA('');
+  if (!keep) { setTimeout(() => $('#qa')?.focus(), 280); renderQA(''); }
 }
 function renderQA(q) {
   const box = $('#qares'); if (!box) return;
@@ -526,17 +539,18 @@ function renderQA(q) {
   if (!q) { box.innerHTML = ''; return; }
   const items = QA.results.map((r, i) => {
     const c = CATS[r.cat] || CATS.other, have = inPool(r);
-    return `<button class="pc" ${have ? 'disabled style="opacity:.5"' : ''} data-act="qaadd" data-i="${i}"><div class="emo" style="background:var(--${c.c})">${c.emo}</div>
+    return `<button class="pc" data-act="${have ? 'place' : 'qaprev'}" ${have ? `data-id="${have.id}"` : `data-i="${i}"`}><div class="emo" style="background:var(--${c.c})">${c.emo}</div>
       <div style="min-width:0"><h4>${esc(r.name)}</h4><div class="m">${esc(r.sub || '')}</div></div>
-      <div class="r"><span class="want" style="font-size:${have ? 11 : 20}px;color:var(--ink)">${have ? '✓ 已在景點池' : '＋'}</span></div></button>`;
+      <div class="r"><span class="want" style="font-size:${have ? 11 : 20}px;color:var(--ink)">${have ? '✓ 已在景點池' : '›'}</span></div></button>`;
   }).join('');
   const loading = QA.loading ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:10px 2px 0">搜尋地圖資料中…</div>' : '';
   const raw = `<button class="btn full" style="margin-top:10px" data-act="qaname">找不到？直接用「${esc(q)}」加入，之後再補位置</button>`;
   const short = QA.shortOnly ? '<div class="warn">這是 Google 地圖的短連結，讀不到名稱。請在上面打景點名稱，連結會一起存起來。</div>' : '';
-  box.innerHTML = short + items + loading + (QA.shortOnly ? '' : raw);
+  const g = QA.shortOnly ? '' : `<a class="gsearch" href="https://www.google.com/maps/search/${encodeURIComponent(q + ' 沖縄')}" target="_blank" rel="noopener"><span class="g">G</span><span>在 Google 地圖搜尋「${esc(q)}」<small>看 Google 的完整清單與評論，找到後按分享貼回來</small></span><span style="margin-left:auto">↗</span></a>`;
+  box.innerHTML = short + g + (items ? `<div class="sl">相關景點 <em>點一下看詳情</em></div>` + items : '') + loading + (QA.shortOnly ? '' : raw);
 }
 async function runQA(text) {
-  text = text.trim();
+  text = text.trim(); QA.q = text;
   QA.shortOnly = false;
   let q = text;
   if (/https?:\/\//.test(text)) {
@@ -583,6 +597,24 @@ async function runQA(text) {
   await photon;
   if (my !== QA.seq) return;
   QA.loading = false; renderQA(q);
+}
+function openQAPreview(i) {
+  const r = QA.results[i]; if (!r) return;
+  QA.cur = { ...r };
+  const c = CATS[r.cat] || CATS.other;
+  openSheet(`<div class="row" style="align-items:center"><button class="circ" data-act="qaback" aria-label="返回" style="width:32px;height:32px;flex:0 0 32px">‹</button>
+      <div style="min-width:0"><h2 style="font-size:20px;font-weight:900;line-height:1.25">${esc(r.name)}</h2><div style="font-size:12px;color:var(--muted);font-weight:700">${esc(r.region || '')}　${c.emo} ${esc(c.name)}</div></div></div>
+    ${gEmbed(r)}
+    <div class="hint" style="font-size:11px;color:var(--muted);font-weight:700;margin:6px 2px 0">↑ Google 地圖：名稱、地址、評分；地圖可以拖曳縮放</div>
+    <div class="toggle" style="margin-top:10px"><label><input type="checkbox" id="qelder" ${r.elder ? 'checked' : ''}><span class="chip">👴 長輩友善</span></label><label><input type="checkbox" id="qrain" ${r.rain ? 'checked' : ''}><span class="chip">☔ 雨天可</span></label></div>
+    <button class="btn dark full" style="margin-top:12px" data-act="qaadd">＋ 加入景點池</button>
+    <div class="row" style="margin-top:8px"><a class="btn grow" href="${esc(gmapUrl(r))}" target="_blank" rel="noopener">看照片評論 ↗</a><a class="btn grow" href="${esc(navUrl(r))}" target="_blank" rel="noopener">🧭 導航</a></div>`);
+}
+function backToQA() {
+  const q = QA.q || '';
+  openQuickAdd(QA.at, true);
+  const inp = $('#qa'); if (inp) inp.value = q;
+  renderQA(q);
 }
 async function quickAdd(r) {
   const data = { name: r.name, gmap: QA.link || '', cat: r.cat || 'sight', region: r.region || (hasLL(r) ? guessRegion(r.lat, r.lng) : ''), stay: 60, mapcode: '',
@@ -730,7 +762,13 @@ document.addEventListener('click', async e => {
     case 'place': openPlace(id || el.dataset.pid); break;
     case 'placeform': openPlaceForm(id); break;
     case 'quickadd': openQuickAdd(); break;
-    case 'qaadd': { const r = QA.results[+el.dataset.i]; if (r) { await quickAdd(r); renderQA($('#qa')?.value.trim() || ''); } break; }
+    case 'qaprev': openQAPreview(+el.dataset.i); break;
+    case 'qaback': backToQA(); break;
+    case 'qaadd': {
+      const r = QA.cur; if (!r) break;
+      r.elder = !!$('#qelder')?.checked; r.rain = !!$('#qrain')?.checked;
+      await quickAdd(r); backToQA(); break;
+    }
     case 'qaname': {
       const name = $('#qa')?.value.trim(); if (!name) return toast('先打名稱');
       await quickAdd(QA.at ? { name, lat: QA.at.lat, lng: QA.at.lng } : { name });
@@ -805,7 +843,7 @@ document.addEventListener('keydown', async e => {
   if (e.target.id !== 'qa' || e.key !== 'Enter') return;
   e.preventDefault();
   const r = QA.results.find(x => !inPool(x));
-  if (!QA.at && r && norm(r.name).includes(norm(e.target.value))) { await quickAdd(r); renderQA(e.target.value.trim()); }
+  if (!QA.at && r && norm(r.name).includes(norm(e.target.value))) openQAPreview(QA.results.indexOf(r));
   else $('[data-act=qaname]')?.click();
 });
 document.addEventListener('input', e => {
