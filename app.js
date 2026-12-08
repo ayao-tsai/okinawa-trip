@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=15';
-import { createStore, isFirebase, COLLS } from './store.js?v=15';
-import { SPOTS } from './spots.js?v=15';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=16';
+import { createStore, isFirebase, COLLS } from './store.js?v=16';
+import { SPOTS } from './spots.js?v=16';
 
 /* ================= 常數 ================= */
 const CATS = {
@@ -123,6 +123,7 @@ async function act(fn, ok) { try { await fn(); if (ok) toast(ok); } catch (e) { 
 
 const avIn = m => m.img ? `<img src="${esc(m.img)}" alt="${esc(m.short)}">` : esc(m.short);
 const avatar = id => { const m = member(id); return m ? `<span class="av" style="background:${m.color}" title="${esc(m.name)}">${avIn(m)}</span>` : ''; };
+const thoughtIds = p => MEMBERS.map(m => m.id).filter(k => String((p.thoughts || {})[k] || '').trim());
 const wantIds = p => Object.keys(p.wants || {}).filter(k => p.wants[k] && member(k));
 
 /* ================= 路由 ================= */
@@ -246,7 +247,7 @@ function placeCard(p) {
   const just = p.id === UI.just;
   return `<button class="pc${just ? ' just' : ''}" data-act="place" data-id="${p.id}">
     <div class="emo" style="background:var(--${c.c})">${c.emo}</div>
-    <div style="min-width:0"><h4>${esc(p.name)}${just ? ' <span class="jtag">剛加入</span>' : ''}</h4><div class="m">${esc(p.region || '')}${p.region ? '・' : ''}${esc(c.name)}　${esc(mname(p.by))} 加的${hasLL(p) ? '' : '　📍 未上地圖'}</div></div>
+    <div style="min-width:0"><h4>${esc(p.name)}${just ? ' <span class="jtag">剛加入</span>' : ''}</h4><div class="m">${esc(p.region || '')}${p.region ? '・' : ''}${esc(c.name)}　${esc(mname(p.by))} 加的${hasLL(p) ? '' : '　📍 未上地圖'}</div>${thoughtIds(p).length ? `<div class="cm">💬 ${thoughtIds(p).length} 則想法</div>` : ''}</div>
     <div class="r">${w.length ? `<span class="avs">${w.map(avatar).join('')}</span>` : `<span class="want">♡ 0</span>`}
     ${st ? `<span class="dtag" style="background:var(--${DAYC[st.day - 1]})">Day ${st.day}</span>` : ''}</div></button>`;
 }
@@ -496,11 +497,21 @@ function openPlace(id) {
       <div class="tile" style="grid-column:1/-1"><div class="l">想去（${w.length}）</div><div class="avs" style="margin-top:6px">${w.length ? w.map(avatar).join('') : '<span style="font-size:12px;color:var(--muted);font-weight:700;margin-left:-5px">還沒有人按想去</span>'}</div></div>
     </div>
     ${p.note ? `<div class="note">💬 ${esc(p.note)}</div>` : ''}
+    <div class="vo" id="vo"><h3>大家怎麼說 <em>${thoughtIds(p).length} 則</em></h3>${thoughtRows(p)}</div>
     ${sched}
     <div class="acts3"><a href="${esc(navUrl(p))}" target="_blank" rel="noopener" style="background:var(--ink);color:#fff">🧭 導航</a><button data-act="placeform" data-id="${p.id}">✎ 編輯</button><button data-act="want" data-id="${p.id}" style="background:${mine ? 'var(--coral)' : 'var(--card)'}">${mine ? '♥ 想去' : '♡ 想去'}</button></div>
   `);
 }
 
+/* ---------- 大家怎麼說 ---------- */
+function thoughtRows(p) {
+  const th = p.thoughts || {};
+  return MEMBERS.filter(m => m.id === me || String(th[m.id] || '').trim()).sort((a, b) => (a.id === me) - (b.id === me)).map(m => {
+    const t = String(th[m.id] || '').trim();
+    if (m.id === me) return `<div class="vr me" data-act="thinkedit" data-id="${p.id}">${avatar(m.id)}<div class="vb"><b>${esc(m.name)}（我）</b><p ${t ? '' : 'class="ph"'}>${t ? esc(t) : '寫下你想去的原因或心得…'}</p></div><span class="tg">${t ? '編輯' : '寫'}</span></div>`;
+    return `<div class="vr">${avatar(m.id)}<div class="vb"><b>${esc(m.name)}</b><p>${esc(t)}</p></div></div>`;
+  }).join('');
+}
 /* ---------- 位置欄位（景點、住宿共用） ---------- */
 function locField(d) {
   return `<div class="f"><label>位置（地圖和車程用）</label>
@@ -897,6 +908,18 @@ document.addEventListener('click', async e => {
     case 'filter': UI[el.dataset.k] = el.dataset.v; render(); break;
     case 'place': openPlace(id || el.dataset.pid); break;
     case 'placeform': openPlaceForm(id); break;
+    case 'thinkedit': {
+      const p = place(id); if (!p || el.classList.contains('editing')) break;
+      el.classList.add('editing'); el.removeAttribute('data-act');
+      el.innerHTML = `<div class="vh">${avatar(me)}<b>${esc(mname(me))}（我）</b></div><textarea id="thinkta" rows="3" maxlength="400" placeholder="寫下你想去的原因或心得…">${esc((p.thoughts || {})[me] || '')}</textarea><div class="rowb"><button class="btn" data-act="thinkcancel" data-id="${id}">取消</button><button class="btn dark" data-act="thinksave" data-id="${id}">儲存</button></div>`;
+      const ta = $('#thinkta'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); break;
+    }
+    case 'thinkcancel': openPlace(id); break;
+    case 'thinksave': {
+      const t = ($('#thinkta')?.value || '').trim();
+      await act(() => store.update('places', id, { ['thoughts.' + me]: t || null, updatedBy: me, updatedAt: Date.now() }), t ? '已存好' : '已清除');
+      openPlace(id); break;
+    }
     case 'quickadd': openQuickAdd(); break;
     case 'qaeg': { const i = $('#qa'); if (!i) break; i.value = el.dataset.q; await runQA(el.dataset.q, true); break; }
     case 'qasearch': { clearTimeout(QA.timer); const v = $('#qa')?.value || ''; if (!v.trim()) { toast('先打景點名稱'); $('#qa')?.focus(); break; } $('#qa')?.blur(); await runQA(v, true); break; }
