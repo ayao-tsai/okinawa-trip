@@ -174,7 +174,7 @@ a{color:inherit}
 /* form */
 .f{margin-top:12px}
 .f label{display:block;font-size:11.5px;font-weight:800;color:var(--muted);margin:0 2px 5px}
-.f input,.f select,.f textarea{width:100%;background:var(--card);border:var(--b);border-radius:14px;padding:10px 12px;font-size:15px;outline:none}
+.f input,.f select,.f textarea{width:100%;background:var(--card);border:var(--b);border-radius:14px;padding:10px 12px;font-size:16px;outline:none}
 .f textarea{min-height:76px;resize:vertical}
 .f input:focus,.f select:focus,.f textarea:focus{box-shadow:0 0 0 3px var(--accent)}
 .f .hint{font-size:11px;color:var(--muted);margin:5px 2px 0;line-height:1.5}
@@ -193,11 +193,11 @@ a{color:inherit}
 /* gate */
 .gate{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:30px 22px;max-width:440px;margin:0 auto}
 .gate h1{font-size:30px;font-weight:900;line-height:1.25}
-.gate h1 span{background:var(--yellow);border:var(--b);border-radius:12px;padding:0 10px}
+.gate h1 span{background:linear-gradient(transparent 58%,var(--yellow) 58%);padding:0 2px;font-family:var(--num)}
 .gate p{color:var(--muted);font-weight:700;margin-top:10px;font-size:14px;line-height:1.6}
 .members{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:10px}
 .mem{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;font-weight:800;padding:10px 0;border:1.6px solid transparent;border-radius:16px}
-.mem .av{width:44px;height:44px;font-size:18px;margin:0;border-width:1.6px}
+.mem .av{width:52px;height:52px;font-size:18px;margin:0;border-width:1.6px}
 .mem.on{border:var(--b);background:var(--card)}
 .banner{background:var(--ink);color:#fff;font-size:11.5px;font-weight:700;text-align:center;padding:6px 10px;padding-top:calc(6px + env(safe-area-inset-top))}
 .banner + .head{padding-top:10px}
@@ -223,3 +223,16 @@ a{color:inherit}
 .gsearch{display:flex;align-items:center;gap:10px;border:var(--b);border-radius:16px;padding:10px 12px;background:var(--sky);margin-top:10px;font-weight:800;font-size:13.5px;text-decoration:none}
 .gsearch small{display:block;font-weight:700;font-size:11px;opacity:.75}
 .gsearch .g{width:32px;height:32px;flex:0 0 32px;border-radius:50%;background:var(--card);border:var(--b);display:flex;align-items:center;justify-content:center;font-weight:900}
+
+/* v10：頭像、預覽鎖、地圖鎖、細節 */
+.av{overflow:hidden}
+.av img{width:100%;height:100%;object-fit:cover;display:block}
+.circ.me{overflow:hidden;padding:0}
+.circ.me img{width:100%;height:100%;object-fit:cover}
+.sheet{overscroll-behavior:contain}
+#reslink,.sched select{font-size:16px!important}
+.gcover{position:absolute;inset:0;background:transparent;display:flex;align-items:flex-end;justify-content:flex-start;padding:8px;z-index:2}
+.gcover span{background:rgba(30,29,27,.78);color:#fff;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px}
+#mapwrap{position:relative}
+.maplock{position:absolute;left:26px;bottom:12px;z-index:500;background:rgba(30,29,27,.78);color:#fff;font-size:11.5px;font-weight:800;padding:5px 11px;border-radius:999px}
+.gap{height:8px}

@@ -8,11 +8,11 @@ export const TRIP = {
 
 // 成員：id 不要改（資料會對不上），name / short 可以改
 export const MEMBERS = [
-  { id: 'yao',  name: '耀文', short: '耀', color: '#F6C453' },
-  { id: 'xuan', name: '萱',   short: '萱', color: '#F3A08B' },
-  { id: 'dad',  name: '岳父', short: '父', color: '#A9D9BC' },
-  { id: 'mom',  name: '岳母', short: '母', color: '#C9B6EA' },
-  { id: 'sis',  name: '妹妹', short: '妹', color: '#9FD4E2' },
+  { id: 'yao',  name: '耀文', short: '耀', color: '#F6C453', img: 'avatars/yao.png' },
+  { id: 'xuan', name: '萱',   short: '萱', color: '#F3A08B', img: 'avatars/xuan.png' },
+  { id: 'sis',  name: '妹妹', short: '妹', color: '#9FD4E2', img: 'avatars/sis.png' },
+  { id: 'mom',  name: '媽媽', short: '媽', color: '#C9B6EA', img: 'avatars/mom.png' },
+  { id: 'dad',  name: '爸爸', short: '爸', color: '#A9D9BC', img: 'avatars/dad.png' },
 ];
 
 // Firebase 設定：在 Firebase 主控台「專案設定 → 你的應用程式」複製貼上。

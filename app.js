@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=9';
-import { createStore, isFirebase, COLLS } from './store.js?v=9';
-import { SPOTS } from './spots.js?v=9';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=10';
+import { createStore, isFirebase, COLLS } from './store.js?v=10';
+import { SPOTS } from './spots.js?v=10';
 
 /* ================= 常數 ================= */
 const CATS = {
@@ -91,13 +91,13 @@ const gmapUrl = p => safeUrl(p.gmap) || `https://www.google.com/maps/search/?api
 function gEmbed(p) {
   const q = hasLL(p) && !p.name ? `${p.lat},${p.lng}` : `${p.name}${/沖|okinawa/i.test(p.name) ? '' : ' 沖縄'}`;
   const src = `https://www.google.com/maps?q=${encodeURIComponent(q)}${hasLL(p) ? `&ll=${p.lat},${p.lng}&z=15` : ''}&output=embed&hl=zh-TW`;
-  return `<div class="gembed"><iframe loading="lazy" src="${esc(src)}" title="Google 地圖"></iframe><span class="lb">Google 地圖</span></div>`;
+  return `<div class="gembed"><iframe loading="lazy" src="${esc(src)}" title="Google 地圖"></iframe><button class="gcover" data-act="gunlock"><span>點一下操作地圖</span></button><span class="lb">Google 地圖</span></div>`;
 }
 function fitEmbeds() {
   document.querySelectorAll('.gembed').forEach(el => {
     const w = el.clientWidth; if (!w) return;
     const s = Math.min(1, w / 420), f = el.querySelector('iframe');
-    f.style.transform = `scale(${s})`; el.style.height = Math.round(420 * s * (+el.dataset.r || 0.82)) + 'px';
+    f.style.transform = `scale(${s})`; el.style.height = Math.round(420 * s * (+el.dataset.r || 0.62)) + 'px';
   });
 }
 window.addEventListener('resize', fitEmbeds);
@@ -106,7 +106,8 @@ const navUrl = p => `https://www.google.com/maps/dir/?api=1&destination=${hasLL(
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200); }
 async function act(fn, ok) { try { await fn(); if (ok) toast(ok); } catch (e) { console.error(e); toast('存檔失敗：' + (e.code || e.message || e)); } }
 
-const avatar = id => { const m = member(id); return m ? `<span class="av" style="background:${m.color}">${esc(m.short)}</span>` : ''; };
+const avIn = m => m.img ? `<img src="${esc(m.img)}" alt="${esc(m.short)}">` : esc(m.short);
+const avatar = id => { const m = member(id); return m ? `<span class="av" style="background:${m.color}" title="${esc(m.name)}">${avIn(m)}</span>` : ''; };
 const wantIds = p => Object.keys(p.wants || {}).filter(k => p.wants[k] && member(k));
 
 /* ================= 路由 ================= */
@@ -154,6 +155,8 @@ function render() {
   const body = { home: viewHome, pool: viewPool, day: viewDay, prep: viewPrep, stay: viewStay }[r.v](r);
   $('#body').innerHTML = body;
   $('#tabs').innerHTML = renderTabs(r);
+  const rk = location.hash;
+  if (L.Browser.mobile && map && withMap && rk !== render.lockKey) { render.lockKey = rk; map.dragging.disable(); if (!$('#maplock')) $('#mapwrap').insertAdjacentHTML('afterbegin', '<button id="maplock" class="maplock" data-act="mapunlock">點一下移動地圖</button>'); }
   $('#pickhint').innerHTML = UI.picking ? `<div class="pickhint"><span>📍 在地圖上點一下，設定「${esc(UI.picking.draft.name || '這個地點')}」的位置</span><button class="btn sm" data-act="cancelpick">取消</button></div>` : '';
   updateMap(r);
   if (r.v === 'day') initSortable(r.n);
@@ -161,11 +164,11 @@ function render() {
 
 function renderHead(r) {
   const meM = member(me);
-  const left = `<button class="circ" data-act="settings" style="background:${meM?.color || 'var(--card)'}" aria-label="設定">${esc(meM?.short || '?')}</button>`;
+  const left = `<button class="circ me" data-act="settings" style="background:${meM?.color || 'var(--card)'}" aria-label="我是誰／設定">${meM ? avIn(meM) : '?'}</button>`;
   const dates = cur => `<div class="dates">${Array.from({ length: N }, (_, i) => { const d = dayDate(i + 1); const on = cur === i + 1; return `<button class="dt ${on ? 'on' : cur ? 'dim' : ''}" data-act="go" data-v="#/day/${i + 1}"><small>${WK[d.getDay()]}</small><span>${d.getDate()}</span></button>`; }).join('')}</div>`;
   const span = `${md(dayDate(1))} → ${md(dayDate(N))}`;
   let mid = '', right = '', extra = '';
-  if (r.v === 'home') { mid = `${esc(TRIP.eyebrow)}<small>${span}</small>`; right = `<button class="circ" data-act="share" aria-label="分享">⇪</button>`; extra = dates(0); }
+  if (r.v === 'home') { mid = `${esc(TRIP.eyebrow)}<small>${span}</small>`; right = `<button class="circ" data-act="share" aria-label="分享連結">🔗</button>`; extra = dates(0); }
   if (r.v === 'pool') { mid = `景點池<small>${S.places.length} 個景點</small>`; right = `<button class="circ" data-act="mapbig" aria-label="放大地圖">${UI.mapBig ? '⤡' : '⤢'}</button>`; }
   if (r.v === 'day') { mid = `DAY ${String(r.n).padStart(2, '0')}<small>${mdw(dayDate(r.n))}</small>`; right = `<button class="circ" data-act="dayedit" data-n="${r.n}" aria-label="編輯這天">✎</button>`; extra = dates(r.n); }
   if (r.v === 'prep') { mid = `行前準備<small>${S.checklist.filter(c => c.done).length} / ${S.checklist.length}</small>`; right = `<button class="circ" data-act="chkform" aria-label="新增">＋</button>`; }
@@ -199,7 +202,7 @@ function viewHome() {
     const empty = !title;
     return `<button class="day ${empty ? 'empty' : ''}" style="${empty ? '' : `background:var(--${DAYC[i]}-s)`}" data-act="go" data-v="#/day/${n}">
       <div class="dn"><small>DAY</small>${String(n).padStart(2, '0')}</div>
-      <div style="min-width:0"><h4>${empty ? '<span style="color:var(--muted)">還沒排</span>' : esc(title)}</h4><p>${mdw(dayDate(n))}${hl ? '　★ ' + esc(hl.name) : ''}　${esc(night)}</p></div>
+      <div style="min-width:0"><h4>${empty ? '<span style="color:var(--muted)">還沒排景點</span>' : esc(title)}</h4><p>${mdw(dayDate(n))}${hl ? '　★ ' + esc(hl.name) : ''}　${esc(night)}</p></div>
       <span class="go">${empty ? '＋' : '›'}</span></button>`;
   }).join('');
   return `<div class="pad">
@@ -262,7 +265,7 @@ function viewDay({ n }) {
   if (n > 1 && n < N && prevStay && nightStay) warn = prevStay.id === nightStay.id ? '🛏 今天連住，不用帶行李。' : '🧳 今天退房換住宿：行李全部帶上車。';
   if (n === N) warn = '🧳 最後一天：退房、加油、還車，預留時間到機場。';
   const pts = [a.stay, ...st.map(s => place(s.placeId)), b.stay];
-  const drv = i => { const x = pts[i], y = pts[i + 1]; return hasLL(x) && hasLL(y) ? `<div class="drv">🚗 約 ${driveMin(x, y)} 分（估）</div>` : `<div class="drv">　</div>`; };
+  const drv = i => { const x = pts[i], y = pts[i + 1]; return hasLL(x) && hasLL(y) ? `<div class="drv">🚗 約 ${driveMin(x, y)} 分（估）</div>` : `<div class="gap"></div>`; };
   const ep = (e, cls) => `<div class="stop endpoint ${cls}" ${e.stay ? `data-act="stayinfo" data-id="${e.stay.id}"` : 'data-act="go" data-v="#/stay"'}><span class="mkn">${e.icon}</span><div class="body"><h4>${esc(e.label)}</h4><div class="m">${esc(e.sub)}</div></div></div>`;
   let rows = ep(a, 'start') + drv(0);
   st.forEach((s, i) => {
@@ -331,7 +334,7 @@ function renderGate() {
     <h1>${esc(TRIP.title)}<br><span>${md(dayDate(1))} → ${md(dayDate(N))}</span></h1>
     <p>${isFirebase ? '輸入家庭通關碼，選你是誰，就能一起編輯。' : '示範模式：資料只存在這支手機。選你是誰就能開始。'}</p>
     ${isFirebase ? `<div class="f"><label>家庭通關碼</label><input id="gcode" autocomplete="off" autocapitalize="off" placeholder="問耀文拿" value="${esc(code || new URLSearchParams(location.search).get('code') || '')}"></div>` : ''}
-    <div class="f"><label>我是…</label><div class="members">${MEMBERS.map(m => `<button class="mem ${pick === m.id ? 'on' : ''}" data-id="${m.id}"><span class="av" style="background:${m.color}">${esc(m.short)}</span>${esc(m.name)}</button>`).join('')}</div></div>
+    <div class="f"><label>我是…</label><div class="members">${MEMBERS.map(m => `<button class="mem ${pick === m.id ? 'on' : ''}" data-id="${m.id}"><span class="av" style="background:${m.color}">${avIn(m)}</span>${esc(m.name)}</button>`).join('')}</div></div>
     <button class="btn dark full" id="gok" style="margin-top:22px">進入 →</button>
   </div>`;
   app.querySelectorAll('.mem').forEach(b => b.onclick = () => { pick = b.dataset.id; app.querySelectorAll('.mem').forEach(x => x.classList.toggle('on', x === b)); });
@@ -354,6 +357,7 @@ function initMap() {
     attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(map);
   layer = L.layerGroup().addTo(map);
+  if (L.Browser.mobile) map.dragging.disable();
   map.on('click', e => {
     if (!UI.picking) {
       if (route().v !== 'pool') return;
@@ -568,7 +572,8 @@ function updateQAGoogle(q) {
     ${gEmbed({ name: q })}
     <div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">不是這家？打更完整的名稱，例如加上地名「恩納」。<a href="https://www.google.com/maps/search/${encodeURIComponent(q + ' 沖縄')}" target="_blank" rel="noopener" style="color:var(--ink)">看 Google 完整搜尋結果 ↗</a></div>
     <div class="f" style="margin-top:8px"><label>分類</label><div class="toggle">${Object.entries(CATS).map(([k, c]) => `<label><input type="radio" name="qcat" value="${k}" ${k === cat ? 'checked' : ''}><span class="chip">${c.emo} ${c.name}</span></label>`).join('')}</div></div>
-    <button class="btn dark full" style="margin-top:12px" data-act="qagoogle">＋ 加入「${esc(q)}」</button>`;
+    <div class="f" style="margin-top:8px"><label>景點名稱（可以改成 Google 上的正式名稱）</label><input id="qgname" value="${esc(q)}"></div>
+    <button class="btn dark full" style="margin-top:12px" data-act="qagoogle">＋ 加入景點池</button>`;
   fitEmbeds();
 }
 async function runQA(text) {
@@ -803,7 +808,7 @@ function openChkForm(id) {
 function openSettings() {
   const share = location.origin + location.pathname + (isFirebase && code ? `?code=${encodeURIComponent(code)}` : '');
   openSheet(`<h2 style="font-size:20px;font-weight:900">我是…</h2>
-    <div class="members">${MEMBERS.map(m => `<button class="mem ${me === m.id ? 'on' : ''}" data-act="setme" data-id="${m.id}"><span class="av" style="background:${m.color}">${esc(m.short)}</span>${esc(m.name)}</button>`).join('')}</div>
+    <div class="members">${MEMBERS.map(m => `<button class="mem ${me === m.id ? 'on' : ''}" data-act="setme" data-id="${m.id}"><span class="av" style="background:${m.color}">${avIn(m)}</span>${esc(m.name)}</button>`).join('')}</div>
     <div class="sched" style="margin-top:16px"><div class="lbl">${isFirebase ? '全家同步中' : '示範模式'}</div><div style="font-size:12.5px;line-height:1.6;font-weight:700">${isFirebase ? `家庭通關碼：<span class="mono" style="font-size:13px">${esc(code)}</span><br>把下面的連結傳給家人，打開就會自動帶入通關碼。` : '資料只存在這支手機。設定 Firebase 後全家才會同步。'}</div>
       ${isFirebase ? `<button class="btn sm" style="margin-top:8px" data-act="copy" data-v="${esc(share)}">複製分享連結</button>` : ''}</div>
     <div class="row" style="margin-top:14px"><button class="btn sm" data-act="export">⤓ 匯出備份</button>${isFirebase ? '<button class="btn sm danger" data-act="logout" style="margin-left:auto">換通關碼</button>' : ''}</div>`);
@@ -838,12 +843,14 @@ document.addEventListener('click', async e => {
     case 'quickadd': openQuickAdd(); break;
     case 'qaprev': openQAPreview(+el.dataset.i); break;
     case 'qagoogle': {
-      const name = QA.gq || $('#qa')?.value.trim(); if (!name) break;
+      const name = $('#qgname')?.value.trim() || QA.gq || $('#qa')?.value.trim(); if (!name) break;
       const cat = document.querySelector('input[name=qcat]:checked')?.value || 'sight';
       await quickAdd({ name, cat });
       const inp = $('#qa'); if (inp) { inp.value = ''; QA.results = []; QA.q = ''; renderQA(''); inp.focus(); }
       break;
     }
+    case 'gunlock': el.remove(); break;
+    case 'mapunlock': map.dragging.enable(); el.remove(); break;
     case 'locate': openLocate(id); break;
     case 'resolve': {
       const v = $('#reslink')?.value.trim(); const msg = $('#resmsg');
