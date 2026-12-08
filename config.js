@@ -27,4 +27,4 @@ export const FIREBASE_CONFIG = {
 };
 
 // 解開 Google 地圖分享短連結的 Cloudflare Worker 網址（cloudflare/worker.js）
-export const RESOLVER_URL = '';
+export const RESOLVER_URL = 'https://okinawa-link-resolver.ayao4life.workers.dev';

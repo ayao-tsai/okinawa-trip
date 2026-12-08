@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=6';
-import { createStore, isFirebase, COLLS } from './store.js?v=6';
-import { SPOTS } from './spots.js?v=6';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=7';
+import { createStore, isFirebase, COLLS } from './store.js?v=7';
+import { SPOTS } from './spots.js?v=7';
 
 /* ================= 常數 ================= */
 const CATS = {
