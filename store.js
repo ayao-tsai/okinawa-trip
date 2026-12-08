@@ -1,5 +1,5 @@
 // 資料層：有 Firebase 設定就用 Firestore 即時同步，否則用本機 localStorage（示範模式）
-import { FIREBASE_CONFIG } from './config.js?v=7';
+import { FIREBASE_CONFIG } from './config.js?v=8';
 
 export const COLLS = ['places', 'stops', 'stays', 'checklist', 'days'];
 const FB = 'https://www.gstatic.com/firebasejs/10.12.4/';
@@ -40,9 +40,8 @@ async function firebaseBackend(code) {
     import(FB + 'firebase-app.js'), import(FB + 'firebase-firestore.js'), import(FB + 'firebase-auth.js'),
   ]);
   const app = initializeApp(FIREBASE_CONFIG);
-  let db;
-  try { db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }); }
-  catch { db = fs.getFirestore(app); }
+  // 不用離線快取：多分頁／多裝置時快取會卡住，造成畫面不同步、存檔失敗
+  const db = fs.getFirestore(app);
   await signInAnonymously(getAuth(app));
   const col = c => fs.collection(db, 'trips', code, c);
   const ref = (c, id) => fs.doc(db, 'trips', code, c, id);
