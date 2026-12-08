@@ -32,7 +32,7 @@ export default {
         const html = await r.text();
         const m = html.match(/center=(-?\d+\.\d+)%2C(-?\d+\.\d+)/) || html.match(/\[null,null,(-?\d+\.\d+),(-?\d+\.\d+)\]/);
         if (m) ll = { lat: +m[1], lng: +m[2] };
-        if (!name) { const t = html.match(/<meta content="([^"]+)" property="og:title"/) || html.match(/property="og:title" content="([^"]+)"/); if (t) name = t[1].split('·')[0].trim(); }
+        if (!name) { const t = html.match(/<meta content=\x22([^\x22]+)\x22 property=\x22og:title\x22/) || html.match(/property=\x22og:title\x22 content=\x22([^\x22]+)\x22/); if (t) name = t[1].split('·')[0].trim(); }
       }
       return json({ url: cur, name, lat: ll?.lat ?? null, lng: ll?.lng ?? null });
     }
