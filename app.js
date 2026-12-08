@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=16';
-import { createStore, isFirebase, COLLS } from './store.js?v=16';
-import { SPOTS } from './spots.js?v=16';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=17';
+import { createStore, isFirebase, COLLS } from './store.js?v=17';
+import { SPOTS } from './spots.js?v=17';
 
 /* ================= 常數 ================= */
 const CATS = {
@@ -255,7 +255,7 @@ function viewPool() {
   const list = filteredPlaces();
   const chip = (k, v, l) => `<button class="chip ${UI[k] === v ? 'on' : ''}" data-act="filter" data-k="${k}" data-v="${v}">${l}</button>`;
   return `<div class="pad">
-    <button class="btn dark full" data-act="quickadd">＋ 新增景點</button><div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;text-align:center;margin-top:6px">也可以直接點地圖上的位置新增</div>
+    <button class="btn dark full" data-act="quickadd">＋ 新增景點</button>
     <div class="chips" style="margin-top:12px">${chip('cat', 'all', '全部')}${Object.entries(CATS).map(([k, c]) => chip('cat', k, c.emo + ' ' + c.name)).join('')}</div>
     <div class="chips" style="margin-top:6px">${chip('region', 'all', '全區')}${REGIONS.map(r => chip('region', r, r)).join('')}</div>
     <div class="chips" style="margin-top:6px">${chip('flag', 'all', '不限')}${chip('flag', 'elder', '👴 長輩友善')}${chip('flag', 'rain', '☔ 雨天可')}${chip('flag', 'unsched', '還沒排')}</div>
@@ -264,13 +264,15 @@ function viewPool() {
 }
 
 /* ---------- 每日行程 ---------- */
+const AIRPORT = { lat: 26.1958, lng: 127.6459, name: '那霸機場' };
+const timeSpan = t => `<span class="tt">${esc(t)}</span>`;
 function endpoint(kind, n) {
   if (kind === 'start') {
-    if (n === 1) return { label: '那霸機場 抵達', sub: '取車後出發', icon: '✈' };
+    if (n === 1) return { label: '那霸機場 抵達', sub: '取車後出發' + (dayMeta(1).arrive ? '・' + timeSpan(dayMeta(1).arrive) : ''), icon: '✈', pt: AIRPORT };
     const s = stayForNight(n - 1);
     return s ? { label: s.name, sub: s.outTime ? `${s.outTime} 前退房` : '從住宿出發', icon: '⌂', stay: s } : { label: '住宿待定', sub: '到住宿頁新增', icon: '⌂' };
   }
-  if (n === N) return { label: '那霸機場・回家', sub: '還車後搭機', icon: '✈' };
+  if (n === N) return { label: '那霸機場・回家', sub: '還車後搭機' + (dayMeta(N).depart ? '・' + timeSpan(dayMeta(N).depart) + ' 起飛' : ''), icon: '✈', pt: AIRPORT };
   const s = stayForNight(n);
   return s ? { label: s.name, sub: s.inTime ? `${s.inTime} 起可入住` : '今晚住這', icon: '⌂', stay: s } : { label: '今晚住宿待定', sub: '到住宿頁新增', icon: '⌂' };
 }
@@ -281,15 +283,17 @@ function viewDay({ n }) {
   let warn = '';
   if (n > 1 && n < N && prevStay && nightStay) warn = prevStay.id === nightStay.id ? '🛏 今天連住，不用帶行李。' : '🧳 今天退房換住宿：行李全部帶上車。';
   if (n === N) warn = '🧳 最後一天：退房、加油、還車，預留時間到機場。';
-  const pts = [a.stay, ...st.map(s => place(s.placeId)), b.stay];
+  const pts = [a.stay || a.pt, ...st.map(s => place(s.placeId)), b.stay || b.pt];
   const drv = i => { const x = pts[i], y = pts[i + 1]; return hasLL(x) && hasLL(y) ? `<div class="drv">🚗 約 ${driveMin(x, y)} 分（估）</div>` : `<div class="gap"></div>`; };
   const ep = (e, cls) => `<div class="stop endpoint ${cls}" ${e.stay ? `data-act="stayinfo" data-id="${e.stay.id}"` : 'data-act="go" data-v="#/stay"'}><span class="mkn">${e.icon}</span><div class="body"><h4>${esc(e.label)}</h4><div class="m">${esc(e.sub)}</div></div></div>`;
   let rows = ep(a, 'start') + drv(0);
+  let lastT = '';
   st.forEach((s, i) => {
     const p = place(s.placeId), isHl = meta.highlight === p.id;
+    const bad = s.time && lastT && s.time < lastT; if (s.time) lastT = s.time;
     rows += `<div class="stop" data-id="${s.id}" data-act="place" data-pid="${p.id}">
       <span class="mkn ${isHl ? 'hl' : ''}" style="background:var(--${DAYC[n - 1]})">${i + 1}</span>
-      <div class="body"><span class="t">${esc(s.slot || '上午')}</span>${isHl ? ' <span class="t" style="background:var(--ink);color:#fff">★ 主打</span>' : ''}<h4>${esc(p.name)}</h4><div class="m">${[minsLabel(p.stay), p.region].filter(Boolean).map(esc).join('・')}${hasLL(p) ? '' : '・📍 還沒放上地圖，導航照常可用'}</div></div>
+      <div class="body"><span class="t">${esc(s.slot || '上午')}</span>${isHl ? ' <span class="t" style="background:var(--ink);color:#fff">★ 主打</span>' : ''}<h4>${esc(p.name)}</h4><div class="m">${s.time ? timeSpan(s.time) + '・' : ''}${[minsLabel(p.stay), p.region].filter(Boolean).map(esc).join('・')}${hasLL(p) ? '' : '・📍 還沒放上地圖，導航照常可用'}</div>${p.hours ? `<div class="hr">🕘 ${esc(p.hours)}</div>` : ''}${bad ? '<div class="hr warnt">⚠ 時間跟順序對不上</div>' : ''}</div>
       <span class="handle" data-act="noop">⋮⋮</span></div>` + drv(i + 1);
   });
   rows += ep(b, 'end');
@@ -376,14 +380,7 @@ function initMap() {
   layer = L.layerGroup().addTo(map);
   if (L.Browser.mobile) map.dragging.disable();
   map.on('click', e => {
-    if (!UI.picking) {
-      if (route().v !== 'pool') return;
-      const el = document.createElement('button');
-      el.className = 'btn sm dark'; el.textContent = '＋ 在這裡新增景點';
-      el.onclick = () => { map.closePopup(); openQuickAdd({ lat: +e.latlng.lat.toFixed(6), lng: +e.latlng.lng.toFixed(6) }); };
-      L.popup({ closeButton: false, offset: [0, -2] }).setLatLng(e.latlng).setContent(el).openOn(map);
-      return;
-    }
+    if (!UI.picking) return;
     const { lat, lng } = e.latlng;
     const pk = UI.picking; UI.picking = null;
     pk.draft.lat = +lat.toFixed(6); pk.draft.lng = +lng.toFixed(6);
@@ -413,12 +410,14 @@ function updateMap(r) {
   if (r.v === 'day') {
     const n = r.n, meta = dayMeta(n), a = endpoint('start', n), b = endpoint('end', n);
     const line = [];
+    if (a.pt) { tip(L.marker([a.pt.lat, a.pt.lng], { icon: num('✈', 'var(--card)') }).addTo(layer), a.pt.name); line.push([a.pt.lat, a.pt.lng]); }
     if (hasLL(a.stay)) { tip(L.marker([a.stay.lat, a.stay.lng], { icon: num('⌂', 'var(--card)') }).addTo(layer), a.stay.name); line.push([a.stay.lat, a.stay.lng]); }
     dayStops(n).forEach((s, i) => {
       const p = place(s.placeId); if (!hasLL(p)) return;
       const m = L.marker([p.lat, p.lng], { icon: num(i + 1, `var(--${DAYC[n - 1]})`, meta.highlight === p.id), zIndexOffset: 100 }).addTo(layer);
       tip(m, p.name); m.on('click', () => openPlace(p.id)); line.push([p.lat, p.lng]);
     });
+    if (b.pt) { tip(L.marker([b.pt.lat, b.pt.lng], { icon: num('✈', 'var(--lav)') }).addTo(layer), b.pt.name); line.push([b.pt.lat, b.pt.lng]); }
     if (hasLL(b.stay)) { tip(L.marker([b.stay.lat, b.stay.lng], { icon: num('⌂', 'var(--lav)') }).addTo(layer), b.stay.name); line.push([b.stay.lat, b.stay.lng]); }
     if (line.length > 1) L.polyline(line, { color: '#1E1D1B', weight: 2.5, dashArray: '6 7', opacity: .85 }).addTo(layer);
     pts.push(...line);
@@ -478,9 +477,9 @@ function openPlace(id) {
   const dayOpts = sel => Array.from({ length: N }, (_, i) => `<option value="${i + 1}" ${sel === i + 1 ? 'selected' : ''}>Day ${i + 1}　${mdw(dayDate(i + 1))}</option>`).join('');
   const slotOpts = sel => SLOTS.map(s => `<option ${sel === s ? 'selected' : ''}>${s}</option>`).join('');
   const sched = st
-    ? `<div class="sched"><div class="lbl">已排進行程</div><div class="row"><select class="grow" data-chg="stopday" data-id="${st.id}" style="border:var(--b);border-radius:12px;padding:8px;background:var(--card)">${dayOpts(st.day)}</select><select data-chg="stopslot" data-id="${st.id}" style="border:var(--b);border-radius:12px;padding:8px;background:var(--card)">${slotOpts(st.slot)}</select></div>
+    ? `<div class="sched"><div class="lbl">已排進行程</div><div class="row"><select class="grow" data-chg="stopday" data-id="${st.id}" style="border:var(--b);border-radius:12px;padding:8px;background:var(--card)">${dayOpts(st.day)}</select><select data-chg="stopslot" data-id="${st.id}" style="border:var(--b);border-radius:12px;padding:8px;background:var(--card)">${slotOpts(st.slot)}</select><input type="time" data-chg="stoptime" data-id="${st.id}" value="${esc(st.time || '')}" aria-label="時間（選填）" style="border:var(--b);border-radius:12px;padding:7px 8px;background:var(--card);min-width:0"></div>
        <div class="row" style="margin-top:8px"><button class="btn sm" data-act="go" data-v="#/day/${st.day}">看 Day ${st.day} →</button><button class="btn sm" data-act="sethl" data-id="${p.id}" data-n="${st.day}">${dayMeta(st.day).highlight === p.id ? '★ 已是主打' : '☆ 設為本日主打'}</button><button class="btn sm danger" data-act="unsched" data-id="${st.id}" style="margin-left:auto">移除</button></div></div>`
-    : `<div class="sched"><div class="lbl">排進行程</div><div class="row"><select class="grow" id="sday" style="border:var(--b);border-radius:12px;padding:8px;background:var(--card)">${dayOpts(+(sessionStorage.getItem('okn:lastday') || 1))}</select><select id="sslot" style="border:var(--b);border-radius:12px;padding:8px;background:var(--card)">${slotOpts('上午')}</select><button class="btn sm dark" data-act="sched" data-id="${p.id}">加入</button></div></div>`;
+    : `<div class="sched"><div class="lbl">排進行程</div><div class="row"><select class="grow" id="sday" style="border:var(--b);border-radius:12px;padding:8px;background:var(--card)">${dayOpts(+(sessionStorage.getItem('okn:lastday') || 1))}</select><select id="sslot" style="border:var(--b);border-radius:12px;padding:8px;background:var(--card)">${slotOpts('上午')}</select><input type="time" id="stime" aria-label="時間（選填）" style="border:var(--b);border-radius:12px;padding:7px 8px;background:var(--card);min-width:0"><button class="btn sm dark" data-act="sched" data-id="${p.id}">加入</button></div></div>`;
   openSheet(`
     <div class="sh"><div class="emo" style="background:var(--${c.c})">${c.emo}</div><div style="min-width:0"><h2>${esc(p.name)}</h2><p>${esc(p.region || '')}${p.region ? '・' : ''}${esc(mname(p.by))} 加的</p></div></div>
     <div class="chips" style="margin-top:10px"><span class="chip" style="background:var(--${c.c}-s)">${esc(c.name)}</span>${p.elder ? '<span class="chip">👴 長輩友善</span>' : ''}${p.rain ? '<span class="chip" style="background:var(--lav-s)">☔ 雨天可</span>' : ''}</div>
@@ -496,6 +495,7 @@ function openPlace(id) {
       <div class="tile"><div class="l">停留</div><div class="n">${p.stay ? esc(minsLabel(p.stay)) : '<span style="font-size:13px;color:var(--muted)">未填</span>'}</div></div>
       <div class="tile" style="grid-column:1/-1"><div class="l">想去（${w.length}）</div><div class="avs" style="margin-top:6px">${w.length ? w.map(avatar).join('') : '<span style="font-size:12px;color:var(--muted);font-weight:700;margin-left:-5px">還沒有人按想去</span>'}</div></div>
     </div>
+    ${p.hours ? `<div class="hrs">🕘 ${esc(p.hours)}</div>` : ''}
     ${p.note ? `<div class="note">💬 ${esc(p.note)}</div>` : ''}
     <div class="vo" id="vo"><h3>大家怎麼說 <em>${thoughtIds(p).length} 則</em></h3>${thoughtRows(p)}</div>
     ${sched}
@@ -786,7 +786,8 @@ function openPlaceForm(id, d) {
       <div class="f"><label>停留時間</label><select name="stay">${STAYMIN.map(m => `<option value="${m}" ${+draft.stay === m ? 'selected' : ''}>${minsLabel(m)}</option>`).join('')}</select></div></div>
     <div class="f"><label>Mapcode（選填，租車導航用）</label><input name="mapcode" value="${esc(draft.mapcode || '')}" placeholder="例如 553 075 797*88" inputmode="numeric"></div>
     <div class="f"><label>標籤</label><div class="toggle"><label><input type="checkbox" name="elder" ${draft.elder ? 'checked' : ''}><span class="chip">👴 長輩友善</span></label><label><input type="checkbox" name="rain" ${draft.rain ? 'checked' : ''}><span class="chip">☔ 雨天可</span></label></div></div>
-    <div class="f"><label>備註</label><textarea name="note" placeholder="營業時間、門票、要注意的事…">${esc(draft.note || '')}</textarea></div>
+    <div class="f"><label>營業資訊（選填）</label><input name="hours" value="${esc(draft.hours || '')}" placeholder="例如：9:00–18:00・週三公休"></div>
+    <div class="f"><label>備註</label><textarea name="note" placeholder="門票、要注意的事…">${esc(draft.note || '')}</textarea></div>
     <div class="formacts">${p ? '<button type="button" class="btn danger" data-act="delplace" style="flex:0 0 auto">刪除</button>' : ''}<button type="button" class="btn" data-act="${p ? 'place' : 'close'}" data-id="${p ? p.id : ''}">取消</button><button type="button" class="btn dark" data-act="saveplace">儲存</button></div>
   </form>`, p ? { act: 'place', id: p.id, label: '回景點' } : null);
 }
@@ -795,7 +796,7 @@ async function savePlace() {
   if (!draft.name) return toast('名稱要填');
   const data = {
     name: draft.name, gmap: safeUrl(draft.gmap), cat: draft.cat || 'other', region: draft.region || '',
-    stay: +draft.stay || 0, mapcode: draft.mapcode || '', elder: !!draft.elder, rain: !!draft.rain, note: draft.note || '',
+    stay: +draft.stay || 0, mapcode: draft.mapcode || '', hours: (draft.hours || '').trim(), elder: !!draft.elder, rain: !!draft.rain, note: draft.note || '',
     lat: hasLL(draft) ? draft.lat : null, lng: hasLL(draft) ? draft.lng : null, updatedBy: me, updatedAt: Date.now(),
   };
   const id = draft._id;
@@ -851,6 +852,8 @@ function openDayEdit(n) {
   openSheet(`<form onsubmit="return false"><h2 style="font-size:20px;font-weight:900">Day ${n}　${mdw(dayDate(n))}</h2>
     <div class="f"><label>這天的標題</label><input name="title" value="${esc(m.title || '')}" placeholder="例如：西海岸北上・美麗海"></div>
     <div class="f"><label>本日主打</label><select name="highlight"><option value="">（不設定）</option>${st.map(s => { const p = place(s.placeId); return `<option value="${p.id}" ${m.highlight === p.id ? 'selected' : ''}>${esc(p.name)}</option>`; }).join('')}</select>${st.length ? '' : '<div class="hint">先把景點加進這天，才能選主打。</div>'}</div>
+    ${n === 1 ? `<div class="f"><label>抵達機場時間（選填）</label><input type="time" name="arrive" value="${esc(m.arrive || '')}"></div>` : ''}
+    ${n === N ? `<div class="f"><label>航班起飛時間（選填）</label><input type="time" name="depart" value="${esc(m.depart || '')}"></div>` : ''}
     <div class="f"><label>這天的備註</label><textarea name="note" placeholder="集合時間、提醒…">${esc(m.note || '')}</textarea></div>
     <div class="formacts"><button type="button" class="btn" data-act="close">取消</button><button type="button" class="btn dark" data-act="saveday" data-n="${n}">儲存</button></div></form>`);
 }
@@ -906,7 +909,7 @@ document.addEventListener('click', async e => {
     }
     case 'mapbig': UI.mapBig = !UI.mapBig; render(); break;
     case 'filter': UI[el.dataset.k] = el.dataset.v; render(); break;
-    case 'place': openPlace(id || el.dataset.pid); break;
+    case 'place': openPlace(el.dataset.pid || id); break;
     case 'placeform': openPlaceForm(id); break;
     case 'thinkedit': {
       const p = place(id); if (!p || el.classList.contains('editing')) break;
@@ -988,8 +991,8 @@ document.addEventListener('click', async e => {
     }
     case 'want': { const p = place(id); const on = !(p.wants || {})[me]; await act(() => store.update('places', id, { ['wants.' + me]: on ? true : null })); openPlace(id); break; }
     case 'sched': {
-      const day = +$('#sday').value, slot = $('#sslot').value;
-      await act(() => store.add('stops', { placeId: id, day, slot, order: dayStops(day).length, by: me }), `已排進 Day ${day}`); openPlace(id); break;
+      const day = +$('#sday').value, slot = $('#sslot').value, time = $('#stime')?.value || '';
+      await act(() => store.add('stops', { placeId: id, day, slot, ...(time ? { time } : {}), order: dayStops(day).length, by: me }), `已排進 Day ${day}`); openPlace(id); break;
     }
     case 'unsched': await act(() => store.remove('stops', id), '已從行程移除'); closeSheet(); break;
     case 'sethl': { const cur = dayMeta(n).highlight; await act(() => store.set('days', 'd' + n, { highlight: cur === id ? '' : id }), cur === id ? '已取消主打' : '已設為本日主打'); openPlace(id); break; }
@@ -1004,7 +1007,7 @@ document.addEventListener('click', async e => {
     case 'dayedit': openDayEdit(n); break;
     case 'saveday': {
       const f = new FormData($('#sheet form'));
-      await act(() => store.set('days', 'd' + n, { title: f.get('title').trim(), highlight: f.get('highlight'), note: f.get('note').trim() }), '已儲存'); closeSheet(); break;
+      await act(() => store.set('days', 'd' + n, { title: f.get('title').trim(), highlight: f.get('highlight'), note: f.get('note').trim(), arrive: f.get('arrive') || '', depart: f.get('depart') || '' }), '已儲存'); closeSheet(); break;
     }
     case 'chk': {
       const c = S.checklist.find(x => x.id === id);
@@ -1042,6 +1045,7 @@ document.addEventListener('change', async e => {
   if (k === 'gmaplink') { const ll = parseCoords(el.value); if (ll) { setLoc(ll.lat, ll.lng); toast('已從連結抓到位置'); } }
   if (k === 'regiontouch') draft.regionTouched = true;
   if (k === 'stopday') { const day = +el.value; await act(() => store.update('stops', el.dataset.id, { day, order: dayStops(day).length }), `已移到 Day ${day}`); }
+  if (k === 'stoptime') await act(() => store.update('stops', el.dataset.id, { time: el.value || null }), el.value ? '已更新時間' : '已清除時間');
   if (k === 'stopslot') await act(() => store.update('stops', el.dataset.id, { slot: el.value }), '已更新時段');
 });
 document.addEventListener('keydown', async e => {
