@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=17';
-import { createStore, isFirebase, COLLS } from './store.js?v=17';
-import { SPOTS } from './spots.js?v=17';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=18';
+import { createStore, isFirebase, COLLS } from './store.js?v=18';
+import { SPOTS } from './spots.js?v=18';
 
 /* ================= 常數 ================= */
 const CATS = {
@@ -256,10 +256,12 @@ function viewPool() {
   const chip = (k, v, l) => `<button class="chip ${UI[k] === v ? 'on' : ''}" data-act="filter" data-k="${k}" data-v="${v}">${l}</button>`;
   return `<div class="pad">
     <button class="btn dark full" data-act="quickadd">＋ 新增景點</button>
-    <div class="chips" style="margin-top:12px">${chip('cat', 'all', '全部')}${Object.entries(CATS).map(([k, c]) => chip('cat', k, c.emo + ' ' + c.name)).join('')}</div>
-    <div class="chips" style="margin-top:6px">${chip('region', 'all', '全區')}${REGIONS.map(r => chip('region', r, r)).join('')}</div>
-    <div class="chips" style="margin-top:6px">${chip('flag', 'all', '不限')}${chip('flag', 'elder', '👴 長輩友善')}${chip('flag', 'rain', '☔ 雨天可')}${chip('flag', 'unsched', '還沒排')}</div>
-    ${list.length ? list.map(placeCard).join('') : `<div class="empty-box">${S.places.length ? '沒有符合篩選的景點' : '景點池還是空的<br>按「＋ 新增景點」打名稱就能加，<br>或直接點地圖上的位置'}</div>`}
+    <div class="frows">
+      <div class="crow"><span class="cl">分類</span><div class="cs">${chip('cat', 'all', '全部')}${Object.entries(CATS).map(([k, c]) => chip('cat', k, c.emo + ' ' + c.name)).join('')}</div></div>
+      <div class="crow"><span class="cl">地區</span><div class="cs">${chip('region', 'all', '全區')}${REGIONS.map(r => chip('region', r, r)).join('')}</div></div>
+      <div class="crow"><span class="cl">標記</span><div class="cs">${chip('flag', 'all', '不限')}${chip('flag', 'elder', '👴 長輩友善')}${chip('flag', 'rain', '☔ 雨天可')}${chip('flag', 'unsched', '還沒排')}</div></div>
+    </div>
+    ${list.length ? list.map(placeCard).join('') : `<div class="empty-box">${S.places.length ? '沒有符合篩選的景點' : '景點池還是空的<br>按「＋ 新增景點」打名稱就能加'}</div>`}
   </div>`;
 }
 
@@ -379,6 +381,7 @@ function initMap() {
   }).addTo(map);
   layer = L.layerGroup().addTo(map);
   if (L.Browser.mobile) map.dragging.disable();
+  map.on('zoomend moveend', refreshLabels);
   map.on('click', e => {
     if (!UI.picking) return;
     const { lat, lng } = e.latlng;
@@ -389,14 +392,32 @@ function initMap() {
     (pk.kind === 'stay' ? openStayForm : openPlaceForm)(pk.id, pk.draft);
   });
 }
-const dot = c => L.divIcon({ className: '', html: `<div class="mk" style="background:var(--${c})"></div>`, iconSize: [18, 18], iconAnchor: [9, 9] });
-const num = (t, bg, hl) => L.divIcon({ className: '', html: `<div class="mkn ${hl ? 'hl' : ''}" style="background:${bg}">${t}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] });
+const dot = c => L.divIcon({ className: '', html: `<div class="mk" style="background:var(--${c})"></div>`, iconSize: [12, 12], iconAnchor: [6, 6] });
+const num = (t, bg, hl) => L.divIcon({ className: '', html: `<div class="mkn mm ${hl ? 'hl' : ''}" style="background:${bg}">${t}</div>`, iconSize: [22, 22], iconAnchor: [11, 11] });
+/* 拉大後顯示名稱（膠囊），太擠的自動略過 */
+const LABEL_ZOOM = 11;
+let labelMks = [];
+function refreshLabels() {
+  if (!map) return;
+  const show = map.getZoom() >= LABEL_ZOOM, boxes = [];
+  labelMks.forEach(({ m, name }) => {
+    let ok = false;
+    if (show) {
+      const pt = map.latLngToContainerPoint(m.getLatLng()), w = [...name].length * 12 + 22, h = 20;
+      const box = { x1: pt.x + 8, x2: pt.x + 8 + w, y1: pt.y - h / 2, y2: pt.y + h / 2 };
+      ok = !boxes.some(b => box.x1 < b.x2 + 3 && box.x2 > b.x1 - 3 && box.y1 < b.y2 + 2 && box.y2 > b.y1 - 2);
+      if (ok) boxes.push(box);
+    }
+    if (ok) m.openTooltip(); else m.closeTooltip();
+  });
+}
 
 function updateMap(r) {
   if (!map) return;
   layer.clearLayers();
   const pts = [];
-  const tip = (m, t) => m.bindTooltip(esc(t), { direction: 'top', offset: [0, -10] });
+  labelMks = [];
+  const tip = (m, t) => { m.bindTooltip(esc(t), { permanent: true, direction: 'right', offset: [6, 0], className: 'maplb' }); labelMks.push({ m, name: t }); m.on('mouseover', () => m.openTooltip()); m.on('mouseout', refreshLabels); };
   if (r.v === 'pool') {
     filteredPlaces().filter(hasLL).forEach(p => {
       const m = L.marker([p.lat, p.lng], { icon: dot((CATS[p.cat] || CATS.other).c) }).addTo(layer);
@@ -422,6 +443,7 @@ function updateMap(r) {
     if (line.length > 1) L.polyline(line, { color: '#1E1D1B', weight: 2.5, dashArray: '6 7', opacity: .85 }).addTo(layer);
     pts.push(...line);
   }
+  refreshLabels();
   setTimeout(() => {
     map.invalidateSize();
     const key = JSON.stringify([r, UI.cat, UI.region, UI.flag, UI.mapBig, pts.length]);
@@ -431,6 +453,7 @@ function updateMap(r) {
       else if (pts.length === 1) map.setView(pts[0], 12);
       else map.setView([26.45, 127.85], 9);
     }
+    refreshLabels();
   }, 60);
 }
 
