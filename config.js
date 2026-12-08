@@ -25,3 +25,6 @@ export const FIREBASE_CONFIG = {
   messagingSenderId: '344761098101',
   appId: '1:344761098101:web:b62975a29bef2234403d3c',
 };
+
+// 解開 Google 地圖分享短連結的 Cloudflare Worker 網址（cloudflare/worker.js）
+export const RESOLVER_URL = '';

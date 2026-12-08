@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS } from './config.js?v=5';
-import { createStore, isFirebase, COLLS } from './store.js?v=5';
-import { SPOTS } from './spots.js?v=5';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=6';
+import { createStore, isFirebase, COLLS } from './store.js?v=6';
+import { SPOTS } from './spots.js?v=6';
 
 /* ================= 常數 ================= */
 const CATS = {
@@ -227,7 +227,7 @@ function placeCard(p) {
   const c = CATS[p.cat] || CATS.other, st = stopOf(p.id), w = wantIds(p);
   return `<button class="pc" data-act="place" data-id="${p.id}">
     <div class="emo" style="background:var(--${c.c})">${c.emo}</div>
-    <div style="min-width:0"><h4>${esc(p.name)}</h4><div class="m">${esc(p.region || '')}${p.region ? '・' : ''}${esc(c.name)}　${esc(mname(p.by))} 加的${hasLL(p) ? '' : '　⚠ 沒有位置'}</div></div>
+    <div style="min-width:0"><h4>${esc(p.name)}</h4><div class="m">${esc(p.region || '')}${p.region ? '・' : ''}${esc(c.name)}　${esc(mname(p.by))} 加的${hasLL(p) ? '' : '　📍 未上地圖'}</div></div>
     <div class="r">${w.length ? `<span class="avs">${w.map(avatar).join('')}</span>` : `<span class="want">♡ 0</span>`}
     ${st ? `<span class="dtag" style="background:var(--${DAYC[st.day - 1]})">Day ${st.day}</span>` : ''}</div></button>`;
 }
@@ -269,7 +269,7 @@ function viewDay({ n }) {
     const p = place(s.placeId), isHl = meta.highlight === p.id;
     rows += `<div class="stop" data-id="${s.id}" data-act="place" data-pid="${p.id}">
       <span class="mkn ${isHl ? 'hl' : ''}" style="background:var(--${DAYC[n - 1]})">${i + 1}</span>
-      <div class="body"><span class="t">${esc(s.slot || '上午')}</span>${isHl ? ' <span class="t" style="background:var(--ink);color:#fff">★ 主打</span>' : ''}<h4>${esc(p.name)}</h4><div class="m">${[minsLabel(p.stay), p.region].filter(Boolean).map(esc).join('・')}</div></div>
+      <div class="body"><span class="t">${esc(s.slot || '上午')}</span>${isHl ? ' <span class="t" style="background:var(--ink);color:#fff">★ 主打</span>' : ''}<h4>${esc(p.name)}</h4><div class="m">${[minsLabel(p.stay), p.region].filter(Boolean).map(esc).join('・')}${hasLL(p) ? '' : '・📍 還沒放上地圖，導航照常可用'}</div></div>
       <span class="handle" data-act="noop">⋮⋮</span></div>` + drv(i + 1);
   });
   rows += ep(b, 'end');
@@ -455,9 +455,14 @@ function openPlace(id) {
     : `<div class="sched"><div class="lbl">排進行程</div><div class="row"><select class="grow" id="sday" style="border:var(--b);border-radius:12px;padding:8px;background:var(--card)">${dayOpts(+(sessionStorage.getItem('okn:lastday') || 1))}</select><select id="sslot" style="border:var(--b);border-radius:12px;padding:8px;background:var(--card)">${slotOpts('上午')}</select><button class="btn sm dark" data-act="sched" data-id="${p.id}">加入</button></div></div>`;
   openSheet(`
     <div class="sh"><div class="emo" style="background:var(--${c.c})">${c.emo}</div><div style="min-width:0"><h2>${esc(p.name)}</h2><p>${esc(p.region || '')}${p.region ? '・' : ''}${esc(mname(p.by))} 加的</p></div></div>
-    <div class="chips" style="margin-top:10px"><span class="chip" style="background:var(--${c.c}-s)">${esc(c.name)}</span>${p.elder ? '<span class="chip">👴 長輩友善</span>' : ''}${p.rain ? '<span class="chip" style="background:var(--lav-s)">☔ 雨天可</span>' : ''}${hasLL(p) ? '' : `<button class="chip" style="background:var(--coral-s)" data-act="locate" data-id="${p.id}">⚠ 沒有位置・點這裡補</button>`}</div>
+    <div class="chips" style="margin-top:10px"><span class="chip" style="background:var(--${c.c}-s)">${esc(c.name)}</span>${p.elder ? '<span class="chip">👴 長輩友善</span>' : ''}${p.rain ? '<span class="chip" style="background:var(--lav-s)">☔ 雨天可</span>' : ''}</div>
     ${gEmbed(p)}
     <a class="glink" href="${esc(gmapUrl(p))}" target="_blank" rel="noopener">看照片、評論、營業時間 ↗</a>
+    ${hasLL(p) ? '' : `<div class="sched" style="background:var(--coral-s)"><div class="lbl" style="color:var(--ink)">📍 還不在我們的地圖上</div>
+      <div style="font-size:12px;font-weight:700;line-height:1.6">在 Google 地圖按「分享 → 複製連結」，貼在下面就好</div>
+      <div class="row" style="margin-top:8px"><input id="reslink" class="grow" inputmode="url" placeholder="貼上 Google 地圖連結" style="border:var(--b);border-radius:12px;padding:9px 10px;font-size:14px;background:var(--card);min-width:0"><button class="btn sm dark" data-act="resolve" data-id="${p.id}">貼上</button></div>
+      <div id="resmsg" class="hint" style="font-size:11.5px;font-weight:700;margin-top:6px"></div>
+      <button class="want" style="margin-top:4px;text-decoration:underline" data-act="locate" data-id="${p.id}">或自己在地圖上點</button></div>`}
     <div class="two">
       <div class="tile"><div class="l">MAPCODE</div><div class="mono">${p.mapcode ? esc(p.mapcode) : '<span style="color:var(--muted);font-size:13px">未填</span>'}</div></div>
       <div class="tile"><div class="l">停留</div><div class="n">${p.stay ? esc(minsLabel(p.stay)) : '<span style="font-size:13px;color:var(--muted)">未填</span>'}</div></div>
@@ -546,7 +551,7 @@ function renderQA(q) {
       <div class="r"><span class="want" style="font-size:${have ? 11 : 20}px;color:var(--ink)">${have ? '✓ 已在景點池' : '›'}</span></div></button>`;
   }).join('');
   const loading = QA.loading ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:10px 2px 0">搜尋地圖資料中…</div>' : '';
-  const short = QA.shortOnly ? '<div class="warn">這是 Google 地圖的短連結，讀不到名稱。請在上面打景點名稱，連結會一起存起來。</div>' : '';
+  const short = QA.shortOnly ? '<div class="warn">這個短連結暫時解不開。請在上面打景點名稱，連結會一起存起來。</div>' : '';
   const none = !items && !QA.loading ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:2px 2px 0">（這次沒有找到）</div>' : '';
   box.innerHTML = short + (QA.shortOnly ? '' : `<div class="sl">其他相關 <em>開放地圖資料</em></div>` + items + loading + none);
 }
@@ -573,7 +578,15 @@ async function runQA(text) {
   if (/https?:\/\//.test(text)) {
     const sh = parseShare(text);
     QA.link = safeUrl(sh.url);
-    if (!sh.name) { QA.shortOnly = true; QA.results = []; renderQA(text); $('#qa').value = ''; return; }
+    if (!sh.name || !sh.ll) {
+      const r = await resolveLink(text);
+      if (r) {
+        q = r.name || sh.name || '分享的地點'; $('#qa').value = q; QA.q = q;
+        QA.results = [{ name: q, lat: r.lat, lng: r.lng, cat: guessCat(q), sub: '從 Google 地圖分享', region: guessRegion(r.lat, r.lng) }];
+        QA.gq = null; updateQAGoogle(q); renderQA(q); return;
+      }
+      if (!sh.name) { QA.shortOnly = true; QA.results = []; renderQA(text); $('#qa').value = ''; return; }
+    }
     q = sh.name; $('#qa').value = q;
     if (sh.ll) { QA.results = [{ name: q, lat: sh.ll.lat, lng: sh.ll.lng, cat: 'sight', sub: '從 Google 地圖連結', region: guessRegion(sh.ll.lat, sh.ll.lng) }]; }
   }
@@ -642,6 +655,20 @@ async function quickAdd(r) {
   let id = null;
   await act(async () => { id = await store.add('places', data); }, `已加入「${r.name}」`);
   return id;
+}
+
+/* ---------- 解開 Google 地圖分享連結 ---------- */
+async function resolveLink(text) {
+  const url = (String(text).match(/https?:\/\/\S+/) || [''])[0];
+  if (!url) return null;
+  const direct = parseCoords(url), sh = parseShare(text);
+  if (direct) return { lat: direct.lat, lng: direct.lng, name: sh.name, url };
+  if (!RESOLVER_URL) return null;
+  try {
+    const r = await (await fetch(`${RESOLVER_URL}?u=${encodeURIComponent(url)}`)).json();
+    if (typeof r.lat === 'number') return { lat: r.lat, lng: r.lng, name: r.name || sh.name, url };
+  } catch {}
+  return null;
 }
 
 /* ---------- 在地圖上點出位置 ---------- */
@@ -813,11 +840,21 @@ document.addEventListener('click', async e => {
     case 'qagoogle': {
       const name = QA.gq || $('#qa')?.value.trim(); if (!name) break;
       const cat = document.querySelector('input[name=qcat]:checked')?.value || 'sight';
-      const nid = await quickAdd({ name, cat });
-      if (nid) setTimeout(() => openLocate(nid), 150);
+      await quickAdd({ name, cat });
+      const inp = $('#qa'); if (inp) { inp.value = ''; QA.results = []; QA.q = ''; renderQA(''); inp.focus(); }
       break;
     }
     case 'locate': openLocate(id); break;
+    case 'resolve': {
+      const v = $('#reslink')?.value.trim(); const msg = $('#resmsg');
+      if (!v) return toast('先貼上連結');
+      if (msg) msg.textContent = '解析中…';
+      const r = await resolveLink(v);
+      if (!r) { if (msg) msg.textContent = '這個連結抓不到位置，換一個連結試試，或用下面的「自己在地圖上點」'; break; }
+      const p = place(id);
+      await act(() => store.update('places', id, { lat: r.lat, lng: r.lng, region: guessRegion(r.lat, r.lng), gmap: safeUrl(p?.gmap) || safeUrl(r.url), updatedBy: me, updatedAt: Date.now() }), `✓ 抓到位置：${guessRegion(r.lat, r.lng)}`);
+      openPlace(id); break;
+    }
     case 'locsave': {
       if (!QA.loc) return toast('先在地圖上點一下位置');
       const { lat, lng } = QA.loc, pid = QA.locId;
