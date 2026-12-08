@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=13';
-import { createStore, isFirebase, COLLS } from './store.js?v=13';
-import { SPOTS } from './spots.js?v=13';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=14';
+import { createStore, isFirebase, COLLS } from './store.js?v=14';
+import { SPOTS } from './spots.js?v=14';
 
 /* ================= 常數 ================= */
 const CATS = {
@@ -558,8 +558,8 @@ function inPool(r) { return S.places.find(p => norm(p.name) === norm(r.name) || 
 function openQuickAdd(at, keep) {
   QA.at = at || null; if (!keep) { QA.link = ''; QA.results = []; QA.q = ''; }
   openSheet(`<h2 style="font-size:20px;font-weight:900">${QA.at ? '在這個位置新增景點' : '新增景點'}</h2>
-    <div class="f" style="margin-top:10px"><input id="qa" autocomplete="off" enterkeyhint="search" placeholder="${QA.at ? '景點名稱' : '打景點名稱，或貼上 Google 地圖分享'}" style="font-size:16px;padding:13px 14px"></div>
-    ${QA.at ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">📍 位置已選好，取個名字就能加入</div>' : '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">例如「美麗海」「coffee people」「拉麵」：停手一下就會出現 Google 地圖找到的店</div>'}
+    <div class="f row" style="margin-top:10px;gap:8px"><input id="qa" class="grow" autocomplete="off" enterkeyhint="search" placeholder="${QA.at ? '景點名稱' : '打景點名稱，或貼上 Google 地圖分享'}" style="font-size:16px;padding:13px 14px;min-width:0">${QA.at ? '' : '<button id="qgo" class="btn dark" data-act="qasearch" style="flex:0 0 auto;padding:0 16px">🔍 搜尋</button>'}</div>
+    ${QA.at ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">📍 位置已選好，取個名字就能加入</div>' : '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">打完名稱按「🔍 搜尋」（或 Enter），會查 Google 地圖和附近的店。例如「美麗海」「coffee people」「拉麵」</div>'}
     <div id="qares"></div><div id="qag"></div>`);
   QA.gq = null;
   if (!keep) { setTimeout(() => $('#qa')?.focus(), 280); renderQA(''); }
@@ -579,7 +579,7 @@ function renderQA(q) {
   }).join('');
   const loading = QA.loading ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:10px 2px 0">搜尋地圖資料中…</div>' : '';
   const short = QA.shortOnly ? '<div class="warn">這個短連結暫時解不開。請在上面打景點名稱，連結會一起存起來。</div>' : '';
-  const none = !items && !QA.loading ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:10px 2px 0">清單裡找不到，改用下面 Google 找到的這家 ↓</div>' : '';
+  const none = !items && !QA.loading && QA.searched ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:10px 2px 0">清單裡找不到，改用下面 Google 找到的這家 ↓</div>' : '';
   box.innerHTML = short + (QA.shortOnly ? '' : (items ? `<div class="sl">找到的景點 <em>📍 都已有位置</em></div>` + items : '') + loading + (items ? '' : none));
   const det = $('#gdet'); if (det && !QA.loading) { const want = !items; if (det.open !== want) { det.open = want; fitEmbeds(); } }
 }
@@ -602,7 +602,7 @@ function updateQAGoogle(q) {
   $('#gdet').addEventListener('toggle', fitEmbeds);
   fitEmbeds();
 }
-async function runQA(text) {
+async function runQA(text, net) {
   text = text.trim(); QA.q = text;
   QA.shortOnly = false;
   let q = text;
@@ -627,8 +627,14 @@ async function runQA(text) {
   const fromLink = QA.results.filter(r => r.sub === '從 Google 地圖連結' && norm(r.name) === nq);
   QA.results = [...fromLink, ...local];
   const my = ++QA.seq;
+  if (!net) { // 打字中：只比對自己的清單，不連網、不動 Google 預覽
+    QA.loading = false; QA.searched = false;
+    if (QA.gq) updateQAGoogle('');
+    renderQA(q); setSearchBtn(false); return;
+  }
+  QA.searched = true; setSearchBtn(true);
   QA.loading = q.length >= 2; renderQA(q);
-  if (q.length < 2) { updateQAGoogle(''); return; }
+  if (q.length < 2) { updateQAGoogle(''); QA.loading = false; renderQA(q); setSearchBtn(false); return; }
   const merge = list => {
     const add = list.filter(r => r.name && !QA.results.some(x => hasLL(x) && Math.abs(x.lat - r.lat) < 0.002 && Math.abs(x.lng - r.lng) < 0.002));
     QA.results = [...QA.results, ...add].slice(0, 10);
@@ -645,7 +651,7 @@ async function runQA(text) {
     } catch {}
   })();
   // Nominatim 中文比較準，但不能邊打邊查：停手 1 秒後才查；Google 預覽也等停手再載入
-  await new Promise(r => setTimeout(r, 900));
+  await new Promise(r => setTimeout(r, 0));
   if (my !== QA.seq) return;
   updateQAGoogle(q);
   try {
@@ -658,8 +664,9 @@ async function runQA(text) {
   } catch {}
   await photon;
   if (my !== QA.seq) return;
-  QA.loading = false; renderQA(q);
+  QA.loading = false; renderQA(q); setSearchBtn(false);
 }
+function setSearchBtn(busy) { const b = $('#qgo'); if (b) { b.textContent = busy ? '搜尋中…' : '🔍 搜尋'; b.disabled = !!busy; } }
 function openQAPreview(i) {
   const r = QA.results[i]; if (!r) return;
   QA.cur = { ...r };
@@ -890,6 +897,7 @@ document.addEventListener('click', async e => {
     case 'place': openPlace(id || el.dataset.pid); break;
     case 'placeform': openPlaceForm(id); break;
     case 'quickadd': openQuickAdd(); break;
+    case 'qasearch': { clearTimeout(QA.timer); const v = $('#qa')?.value || ''; if (!v.trim()) { toast('先打景點名稱'); $('#qa')?.focus(); break; } $('#qa')?.blur(); await runQA(v, true); break; }
     case 'qaprev': openQAPreview(+el.dataset.i); break;
     case 'qagoogle': {
       const name = $('#qgname')?.value.trim() || QA.gq || $('#qa')?.value.trim(); if (!name) break;
@@ -1014,13 +1022,11 @@ document.addEventListener('change', async e => {
 document.addEventListener('keydown', async e => {
   if (e.target.id !== 'qa' || e.key !== 'Enter') return;
   e.preventDefault();
-  const r = QA.results.find(x => !inPool(x));
   if (QA.at) { $('[data-act=qaname]')?.click(); return; }
-  if (r && norm(r.name).includes(norm(e.target.value))) openQAPreview(QA.results.indexOf(r));
-  else { clearTimeout(QA.timer); await runQA(e.target.value); }
+  clearTimeout(QA.timer); e.target.blur(); await runQA(e.target.value, true);
 });
 document.addEventListener('input', e => {
-  if (e.target.id === 'qa') { clearTimeout(QA.timer); const v = e.target.value; QA.timer = setTimeout(() => runQA(v), /https?:\/\//.test(v) ? 0 : 300); return; } if (e.target.name === 'gmap') { const ll = parseCoords(e.target.value); if (ll && draft) setLoc(ll.lat, ll.lng); } });
+  if (e.target.id === 'qa') { clearTimeout(QA.timer); const v = e.target.value, isUrl = /https?:\/\//.test(v); QA.timer = setTimeout(() => runQA(v, isUrl), isUrl ? 0 : 120); return; } if (e.target.name === 'gmap') { const ll = parseCoords(e.target.value); if (ll && draft) setLoc(ll.lat, ll.lng); } });
 
 /* ================= 啟動 ================= */
 let rerender = 0;
