@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=8';
-import { createStore, isFirebase, COLLS } from './store.js?v=8';
-import { SPOTS } from './spots.js?v=8';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=9';
+import { createStore, isFirebase, COLLS } from './store.js?v=9';
+import { SPOTS } from './spots.js?v=9';
 
 /* ================= 常數 ================= */
 const CATS = {
@@ -950,7 +950,7 @@ document.addEventListener('input', e => {
 
 /* ================= 啟動 ================= */
 let rerender = 0;
-function schedule() { cancelAnimationFrame(rerender); rerender = requestAnimationFrame(render); }
+function schedule() { clearTimeout(rerender); rerender = setTimeout(render, 16); }
 
 async function seedIfNeeded() {
   if (!loaded.has('checklist') || !loaded.has('days')) return;
