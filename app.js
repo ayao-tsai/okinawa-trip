@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=10';
-import { createStore, isFirebase, COLLS } from './store.js?v=10';
-import { SPOTS } from './spots.js?v=10';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=11';
+import { createStore, isFirebase, COLLS } from './store.js?v=11';
+import { SPOTS } from './spots.js?v=11';
 
 /* ================= 常數 ================= */
 const CATS = {
@@ -67,6 +67,8 @@ function stayForNight(n) { // 第 n 天晚上住哪
   const d = iso(dayDate(n));
   return S.stays.find(s => s.checkin && s.checkout && s.checkin <= d && d < s.checkout) || null;
 }
+const inOkinawa = ll => ll && ll.lat > 24 && ll.lat < 28.5 && ll.lng > 122.5 && ll.lng < 131.5;
+const cidOf = u => (String(u || '').match(/[?&]cid=(\d+)/) || [])[1];
 function guessRegion(lat, lng) {
   if (lng < 127.5 || lng > 128.4 || lat < 26.0) return '離島';
   if (lat >= 26.55) return '北部';
@@ -90,7 +92,8 @@ function driveMin(a, b) {
 const gmapUrl = p => safeUrl(p.gmap) || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + (p.address ? ' ' + p.address : ' 沖繩'))}`;
 function gEmbed(p) {
   const q = hasLL(p) && !p.name ? `${p.lat},${p.lng}` : `${p.name}${/沖|okinawa/i.test(p.name) ? '' : ' 沖縄'}`;
-  const src = `https://www.google.com/maps?q=${encodeURIComponent(q)}${hasLL(p) ? `&ll=${p.lat},${p.lng}&z=15` : ''}&output=embed&hl=zh-TW`;
+  const cid = cidOf(p.gmap);
+  const src = cid ? `https://www.google.com/maps?cid=${cid}&output=embed&hl=zh-TW` : `https://www.google.com/maps?q=${encodeURIComponent(q)}${hasLL(p) ? `&ll=${p.lat},${p.lng}&z=15` : ''}&output=embed&hl=zh-TW`;
   return `<div class="gembed"><iframe loading="lazy" src="${esc(src)}" title="Google 地圖"></iframe><button class="gcover" data-act="gunlock"><span>點一下操作地圖</span></button><span class="lb">Google 地圖</span></div>`;
 }
 function fitEmbeds() {
@@ -101,7 +104,7 @@ function fitEmbeds() {
   });
 }
 window.addEventListener('resize', fitEmbeds);
-const navUrl = p => `https://www.google.com/maps/dir/?api=1&destination=${hasLL(p) ? p.lat + ',' + p.lng : encodeURIComponent(p.name + ' 沖繩')}&travelmode=driving`;
+const navUrl = p => !hasLL(p) && cidOf(p.gmap) ? `https://www.google.com/maps?cid=${cidOf(p.gmap)}` : `https://www.google.com/maps/dir/?api=1&destination=${hasLL(p) ? p.lat + ',' + p.lng : encodeURIComponent(p.name + ' 沖繩')}&travelmode=driving`;
 
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200); }
 async function act(fn, ok) { try { await fn(); if (ok) toast(ok); } catch (e) { console.error(e); toast('存檔失敗：' + (e.code || e.message || e)); } }
@@ -667,11 +670,13 @@ async function resolveLink(text) {
   const url = (String(text).match(/https?:\/\/\S+/) || [''])[0];
   if (!url) return null;
   const direct = parseCoords(url), sh = parseShare(text);
-  if (direct) return { lat: direct.lat, lng: direct.lng, name: sh.name, url };
+  if (direct && inOkinawa(direct)) return { lat: direct.lat, lng: direct.lng, name: sh.name, url };
   if (!RESOLVER_URL) return null;
   try {
     const r = await (await fetch(`${RESOLVER_URL}?u=${encodeURIComponent(url)}`)).json();
-    if (typeof r.lat === 'number') return { lat: r.lat, lng: r.lng, name: r.name || sh.name, url };
+    // 只相信「網址裡本來就有」的座標，而且要在沖繩附近（頁面猜的中心點會跑到東南亞）
+    const ll = parseCoords(r.url || '');
+    if (ll && inOkinawa(ll)) return { lat: ll.lat, lng: ll.lng, name: r.name || sh.name, url };
   } catch {}
   return null;
 }
@@ -857,7 +862,12 @@ document.addEventListener('click', async e => {
       if (!v) return toast('先貼上連結');
       if (msg) msg.textContent = '解析中…';
       const r = await resolveLink(v);
-      if (!r) { if (msg) msg.textContent = '這個連結抓不到位置，換一個連結試試，或用下面的「自己在地圖上點」'; break; }
+      if (!r) {
+        const link = safeUrl((v.match(/https?:\/\/\S+/) || [''])[0]);
+        if (link && !place(id)?.gmap) await act(() => store.update('places', id, { gmap: link, updatedBy: me, updatedAt: Date.now() }));
+        if (msg) msg.textContent = '連結已存起來（Google 預覽和導航會用它），但這種連結沒有座標。要放上我們的地圖，請用下面的「自己在地圖上點」';
+        break;
+      }
       const p = place(id);
       await act(() => store.update('places', id, { lat: r.lat, lng: r.lng, region: guessRegion(r.lat, r.lng), gmap: safeUrl(p?.gmap) || safeUrl(r.url), updatedBy: me, updatedAt: Date.now() }), `✓ 抓到位置：${guessRegion(r.lat, r.lng)}`);
       openPlace(id); break;

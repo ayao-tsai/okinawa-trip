@@ -1,5 +1,5 @@
 // 資料層：有 Firebase 設定就用 Firestore 即時同步，否則用本機 localStorage（示範模式）
-import { FIREBASE_CONFIG } from './config.js?v=10';
+import { FIREBASE_CONFIG } from './config.js?v=11';
 
 export const COLLS = ['places', 'stops', 'stays', 'checklist', 'days'];
 const FB = 'https://www.gstatic.com/firebasejs/10.12.4/';
