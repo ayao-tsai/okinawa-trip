@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS } from './config.js?v=4';
-import { createStore, isFirebase, COLLS } from './store.js?v=4';
-import { SPOTS } from './spots.js?v=4';
+import { TRIP, MEMBERS } from './config.js?v=5';
+import { createStore, isFirebase, COLLS } from './store.js?v=5';
+import { SPOTS } from './spots.js?v=5';
 
 /* ================= 常數 ================= */
 const CATS = {
@@ -97,7 +97,7 @@ function fitEmbeds() {
   document.querySelectorAll('.gembed').forEach(el => {
     const w = el.clientWidth; if (!w) return;
     const s = Math.min(1, w / 420), f = el.querySelector('iframe');
-    f.style.transform = `scale(${s})`; el.style.height = Math.round(420 * s * 0.82) + 'px';
+    f.style.transform = `scale(${s})`; el.style.height = Math.round(420 * s * (+el.dataset.r || 0.82)) + 'px';
   });
 }
 window.addEventListener('resize', fitEmbeds);
@@ -437,6 +437,7 @@ function openSheet(html) {
   requestAnimationFrame(() => { $('#scrim').classList.add('show'); $('#sheet').classList.add('show'); fitEmbeds(); });
 }
 function closeSheet() {
+  if (pickMap) { setTimeout(() => { if (pickMap && !$('#pickmap')?.isConnected) { pickMap.remove(); pickMap = null; } }, 300); }
   $('#scrim').classList.remove('show'); $('#sheet').classList.remove('show');
   setTimeout(() => { if (!$('#sheet').classList.contains('show')) $('#scrim').style.display = 'none'; }, 250);
 }
@@ -454,7 +455,7 @@ function openPlace(id) {
     : `<div class="sched"><div class="lbl">排進行程</div><div class="row"><select class="grow" id="sday" style="border:var(--b);border-radius:12px;padding:8px;background:var(--card)">${dayOpts(+(sessionStorage.getItem('okn:lastday') || 1))}</select><select id="sslot" style="border:var(--b);border-radius:12px;padding:8px;background:var(--card)">${slotOpts('上午')}</select><button class="btn sm dark" data-act="sched" data-id="${p.id}">加入</button></div></div>`;
   openSheet(`
     <div class="sh"><div class="emo" style="background:var(--${c.c})">${c.emo}</div><div style="min-width:0"><h2>${esc(p.name)}</h2><p>${esc(p.region || '')}${p.region ? '・' : ''}${esc(mname(p.by))} 加的</p></div></div>
-    <div class="chips" style="margin-top:10px"><span class="chip" style="background:var(--${c.c}-s)">${esc(c.name)}</span>${p.elder ? '<span class="chip">👴 長輩友善</span>' : ''}${p.rain ? '<span class="chip" style="background:var(--lav-s)">☔ 雨天可</span>' : ''}${hasLL(p) ? '' : '<span class="chip" style="background:var(--coral-s)">⚠ 沒有位置</span>'}</div>
+    <div class="chips" style="margin-top:10px"><span class="chip" style="background:var(--${c.c}-s)">${esc(c.name)}</span>${p.elder ? '<span class="chip">👴 長輩友善</span>' : ''}${p.rain ? '<span class="chip" style="background:var(--lav-s)">☔ 雨天可</span>' : ''}${hasLL(p) ? '' : `<button class="chip" style="background:var(--coral-s)" data-act="locate" data-id="${p.id}">⚠ 沒有位置・點這裡補</button>`}</div>
     ${gEmbed(p)}
     <a class="glink" href="${esc(gmapUrl(p))}" target="_blank" rel="noopener">看照片、評論、營業時間 ↗</a>
     <div class="two">
@@ -526,8 +527,9 @@ function openQuickAdd(at, keep) {
   QA.at = at || null; if (!keep) { QA.link = ''; QA.results = []; QA.q = ''; }
   openSheet(`<h2 style="font-size:20px;font-weight:900">${QA.at ? '在這個位置新增景點' : '新增景點'}</h2>
     <div class="f" style="margin-top:10px"><input id="qa" autocomplete="off" enterkeyhint="search" placeholder="${QA.at ? '景點名稱' : '打景點名稱，或貼上 Google 地圖分享'}" style="font-size:16px;padding:13px 14px"></div>
-    ${QA.at ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">📍 位置已選好，取個名字就能加入</div>' : '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">例如「美麗海」「古宇利」「拉麵」，點結果先看 Google 地圖資訊，再決定要不要加入</div>'}
-    <div id="qares"></div>`);
+    ${QA.at ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">📍 位置已選好，取個名字就能加入</div>' : '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">例如「美麗海」「coffee people」「拉麵」：停手一下就會出現 Google 地圖找到的店</div>'}
+    <div id="qag"></div><div id="qares"></div>`);
+  QA.gq = null;
   if (!keep) { setTimeout(() => $('#qa')?.focus(), 280); renderQA(''); }
 }
 function renderQA(q) {
@@ -536,7 +538,7 @@ function renderQA(q) {
     box.innerHTML = q ? `<button class="btn dark full" style="margin-top:12px" data-act="qaname">＋ 加入「${esc(q)}」</button>` : '';
     return;
   }
-  if (!q) { box.innerHTML = ''; return; }
+  if (!q) { box.innerHTML = ''; updateQAGoogle(''); return; }
   const items = QA.results.map((r, i) => {
     const c = CATS[r.cat] || CATS.other, have = inPool(r);
     return `<button class="pc" data-act="${have ? 'place' : 'qaprev'}" ${have ? `data-id="${have.id}"` : `data-i="${i}"`}><div class="emo" style="background:var(--${c.c})">${c.emo}</div>
@@ -544,10 +546,25 @@ function renderQA(q) {
       <div class="r"><span class="want" style="font-size:${have ? 11 : 20}px;color:var(--ink)">${have ? '✓ 已在景點池' : '›'}</span></div></button>`;
   }).join('');
   const loading = QA.loading ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:10px 2px 0">搜尋地圖資料中…</div>' : '';
-  const raw = `<button class="btn full" style="margin-top:10px" data-act="qaname">找不到？直接用「${esc(q)}」加入，之後再補位置</button>`;
   const short = QA.shortOnly ? '<div class="warn">這是 Google 地圖的短連結，讀不到名稱。請在上面打景點名稱，連結會一起存起來。</div>' : '';
-  const g = QA.shortOnly ? '' : `<a class="gsearch" href="https://www.google.com/maps/search/${encodeURIComponent(q + ' 沖縄')}" target="_blank" rel="noopener"><span class="g">G</span><span>在 Google 地圖搜尋「${esc(q)}」<small>看 Google 的完整清單與評論，找到後按分享貼回來</small></span><span style="margin-left:auto">↗</span></a>`;
-  box.innerHTML = short + g + (items ? `<div class="sl">相關景點 <em>點一下看詳情</em></div>` + items : '') + loading + (QA.shortOnly ? '' : raw);
+  const none = !items && !QA.loading ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:2px 2px 0">（這次沒有找到）</div>' : '';
+  box.innerHTML = short + (QA.shortOnly ? '' : `<div class="sl">其他相關 <em>開放地圖資料</em></div>` + items + loading + none);
+}
+const guessCat = q => /coffee|cafe|café|咖啡|珈琲|カフェ|甜點|冰|ぜんざい|スイーツ|bakery|麵包|パン/i.test(q) ? 'cafe'
+  : /麵|麺|そば|食堂|拉麵|ラーメン|燒肉|焼肉|壽司|寿司|餐|料理|居酒屋|牛排|ステーキ|漢堡|burger|taco|タコス|食/i.test(q) ? 'food'
+  : /outlet|mall|市場|商店|百貨|免稅|超市|ドン|aeon|イオン|parco|shop/i.test(q) ? 'shop' : 'sight';
+function updateQAGoogle(q) {
+  const box = $('#qag'); if (!box || QA.at) return;
+  if (q === QA.gq) return;
+  QA.gq = q;
+  if (!q || QA.shortOnly) { box.innerHTML = ''; return; }
+  const cat = guessCat(q);
+  box.innerHTML = `<div class="sl">Google 地圖找到 <em>最相關的一家</em></div>
+    ${gEmbed({ name: q })}
+    <div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">不是這家？打更完整的名稱，例如加上地名「恩納」。<a href="https://www.google.com/maps/search/${encodeURIComponent(q + ' 沖縄')}" target="_blank" rel="noopener" style="color:var(--ink)">看 Google 完整搜尋結果 ↗</a></div>
+    <div class="f" style="margin-top:8px"><label>分類</label><div class="toggle">${Object.entries(CATS).map(([k, c]) => `<label><input type="radio" name="qcat" value="${k}" ${k === cat ? 'checked' : ''}><span class="chip">${c.emo} ${c.name}</span></label>`).join('')}</div></div>
+    <button class="btn dark full" style="margin-top:12px" data-act="qagoogle">＋ 加入「${esc(q)}」</button>`;
+  fitEmbeds();
 }
 async function runQA(text) {
   text = text.trim(); QA.q = text;
@@ -567,7 +584,7 @@ async function runQA(text) {
   QA.results = [...fromLink, ...local];
   const my = ++QA.seq;
   QA.loading = q.length >= 2; renderQA(q);
-  if (q.length < 2) return;
+  if (q.length < 2) { updateQAGoogle(''); return; }
   const merge = list => {
     const add = list.filter(r => r.name && !QA.results.some(x => hasLL(x) && Math.abs(x.lat - r.lat) < 0.002 && Math.abs(x.lng - r.lng) < 0.002));
     QA.results = [...QA.results, ...add].slice(0, 10);
@@ -583,9 +600,10 @@ async function runQA(text) {
       renderQA(q);
     } catch {}
   })();
-  // Nominatim 中文比較準，但不能邊打邊查：停手 1 秒後才查
+  // Nominatim 中文比較準，但不能邊打邊查：停手 1 秒後才查；Google 預覽也等停手再載入
   await new Promise(r => setTimeout(r, 900));
   if (my !== QA.seq) return;
+  updateQAGoogle(q);
   try {
     const res = await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=jp&viewbox=126.8,27.3,128.6,25.8&bounded=1&accept-language=zh-TW,ja&q=${encodeURIComponent(q)}`)).json();
     if (my !== QA.seq) return;
@@ -621,7 +639,36 @@ async function quickAdd(r) {
     elder: !!r.elder, rain: !!r.rain, note: '', lat: hasLL(r) ? r.lat : null, lng: hasLL(r) ? r.lng : null,
     by: me, createdAt: Date.now(), updatedBy: me, updatedAt: Date.now(), wants: { [me]: true } };
   QA.link = '';
-  await act(() => store.add('places', data), `已加入「${r.name}」`);
+  let id = null;
+  await act(async () => { id = await store.add('places', data); }, `已加入「${r.name}」`);
+  return id;
+}
+
+/* ---------- 在地圖上點出位置 ---------- */
+let pickMap = null;
+function openLocate(id) {
+  const p = place(id); if (!p) return;
+  QA.locId = id; QA.loc = hasLL(p) ? { lat: p.lat, lng: p.lng } : null;
+  openSheet(`<h2 style="font-size:19px;font-weight:900;line-height:1.3">${hasLL(p) ? '調整' : '最後一步：點出'}「${esc(p.name)}」的位置</h2>
+    <div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:4px 2px 0">對照 Google 的紅色圖釘和地址，在下面地圖點同一個地方（可以放大）</div>
+    ${gEmbed(p).replace('class="gembed"', 'class="gembed" data-r="0.62"')}
+    <div id="pickmap" style="height:230px;border:var(--b);border-radius:18px;overflow:hidden;margin-top:10px"></div>
+    <div class="pickhint" id="locok" style="${QA.loc ? '' : 'display:none'}"><span id="loctxt">${QA.loc ? `✓ 位置已設定（${guessRegion(QA.loc.lat, QA.loc.lng)}）` : ''}</span></div>
+    <div class="row" style="margin-top:10px"><button class="btn grow" data-act="close">之後再設</button><button class="btn dark grow" data-act="locsave">完成</button></div>`);
+  setTimeout(() => {
+    if (pickMap) { pickMap.remove(); pickMap = null; }
+    const el = $('#pickmap'); if (!el) return;
+    pickMap = L.map(el, { attributionControl: false }).setView(QA.loc ? [QA.loc.lat, QA.loc.lng] : [26.45, 127.85], QA.loc ? 15 : 9);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(pickMap);
+    const c = CATS[p.cat] || CATS.other;
+    let mk = QA.loc ? L.marker([QA.loc.lat, QA.loc.lng], { icon: num(c.emo, `var(--${c.c})`) }).addTo(pickMap) : null;
+    pickMap.on('click', e => {
+      QA.loc = { lat: +e.latlng.lat.toFixed(6), lng: +e.latlng.lng.toFixed(6) };
+      if (mk) mk.setLatLng(e.latlng); else mk = L.marker(e.latlng, { icon: num(c.emo, `var(--${c.c})`) }).addTo(pickMap);
+      $('#locok').style.display = ''; $('#loctxt').textContent = `✓ 位置已設定（${guessRegion(QA.loc.lat, QA.loc.lng)}）`;
+    });
+    pickMap.invalidateSize();
+  }, 300);
 }
 
 /* ---------- 景點表單 ---------- */
@@ -763,6 +810,20 @@ document.addEventListener('click', async e => {
     case 'placeform': openPlaceForm(id); break;
     case 'quickadd': openQuickAdd(); break;
     case 'qaprev': openQAPreview(+el.dataset.i); break;
+    case 'qagoogle': {
+      const name = QA.gq || $('#qa')?.value.trim(); if (!name) break;
+      const cat = document.querySelector('input[name=qcat]:checked')?.value || 'sight';
+      const nid = await quickAdd({ name, cat });
+      if (nid) setTimeout(() => openLocate(nid), 150);
+      break;
+    }
+    case 'locate': openLocate(id); break;
+    case 'locsave': {
+      if (!QA.loc) return toast('先在地圖上點一下位置');
+      const { lat, lng } = QA.loc, pid = QA.locId;
+      await act(() => store.update('places', pid, { lat, lng, region: guessRegion(lat, lng), updatedBy: me, updatedAt: Date.now() }), '已設定位置');
+      closeSheet(); break;
+    }
     case 'qaback': backToQA(); break;
     case 'qaadd': {
       const r = QA.cur; if (!r) break;
@@ -843,8 +904,9 @@ document.addEventListener('keydown', async e => {
   if (e.target.id !== 'qa' || e.key !== 'Enter') return;
   e.preventDefault();
   const r = QA.results.find(x => !inPool(x));
-  if (!QA.at && r && norm(r.name).includes(norm(e.target.value))) openQAPreview(QA.results.indexOf(r));
-  else $('[data-act=qaname]')?.click();
+  if (QA.at) { $('[data-act=qaname]')?.click(); return; }
+  if (r && norm(r.name).includes(norm(e.target.value))) openQAPreview(QA.results.indexOf(r));
+  else { clearTimeout(QA.timer); await runQA(e.target.value); }
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'qa') { clearTimeout(QA.timer); const v = e.target.value; QA.timer = setTimeout(() => runQA(v), /https?:\/\//.test(v) ? 0 : 300); return; } if (e.target.name === 'gmap') { const ll = parseCoords(e.target.value); if (ll && draft) setLoc(ll.lat, ll.lng); } });
