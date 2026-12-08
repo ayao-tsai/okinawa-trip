@@ -255,3 +255,14 @@ a{color:inherit}
 .toast.act button{background:var(--yellow);color:var(--ink);border:0;border-radius:10px;padding:6px 10px;font-weight:900;font-size:13px;white-space:nowrap;cursor:pointer}
 .toast.act{width:max-content;min-width:260px;white-space:nowrap}
 .toast.act span{white-space:normal;flex:1}
+
+/* v15：搜尋欄 */
+.sfield{display:flex;align-items:center;gap:8px;background:var(--card);border:var(--b);border-radius:18px;padding:5px 5px 5px 13px;margin-top:10px}
+.sfield .sico{flex:0 0 18px;opacity:.55}
+.sfield input{flex:1;min-width:0;border:0;background:none;outline:0;font-size:16px;padding:8px 0;width:auto}
+.sfield input::placeholder{color:#A7A092;font-weight:600}
+.sfield:focus-within{box-shadow:0 0 0 3px var(--yellow)}
+.sgo{flex:0 0 auto;background:var(--yellow);border:var(--b);border-radius:13px;padding:9px 16px;font-weight:900;font-size:14px;letter-spacing:.06em}
+.sgo:disabled{opacity:.6}
+.eg{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:10px 2px 0;font-size:11.5px;font-weight:700;color:var(--muted)}
+.eg button{border:1.4px solid #CFC6B2;border-radius:999px;padding:3px 10px;background:var(--card);color:var(--ink);font-weight:700;font-size:11.5px}

@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=14';
-import { createStore, isFirebase, COLLS } from './store.js?v=14';
-import { SPOTS } from './spots.js?v=14';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=15';
+import { createStore, isFirebase, COLLS } from './store.js?v=15';
+import { SPOTS } from './spots.js?v=15';
 
 /* ================= 常數 ================= */
 const CATS = {
@@ -558,8 +558,9 @@ function inPool(r) { return S.places.find(p => norm(p.name) === norm(r.name) || 
 function openQuickAdd(at, keep) {
   QA.at = at || null; if (!keep) { QA.link = ''; QA.results = []; QA.q = ''; }
   openSheet(`<h2 style="font-size:20px;font-weight:900">${QA.at ? '在這個位置新增景點' : '新增景點'}</h2>
-    <div class="f row" style="margin-top:10px;gap:8px"><input id="qa" class="grow" autocomplete="off" enterkeyhint="search" placeholder="${QA.at ? '景點名稱' : '打景點名稱，或貼上 Google 地圖分享'}" style="font-size:16px;padding:13px 14px;min-width:0">${QA.at ? '' : '<button id="qgo" class="btn dark" data-act="qasearch" style="flex:0 0 auto;padding:0 16px">🔍 搜尋</button>'}</div>
-    ${QA.at ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">📍 位置已選好，取個名字就能加入</div>' : '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">打完名稱按「🔍 搜尋」（或 Enter），會查 Google 地圖和附近的店。例如「美麗海」「coffee people」「拉麵」</div>'}
+    ${QA.at ? `<div class="f" style="margin-top:10px"><input id="qa" autocomplete="off" enterkeyhint="done" placeholder="景點名稱" style="font-size:16px;padding:13px 14px"></div>`
+      : `<div class="sfield"><svg class="sico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><input id="qa" autocomplete="off" enterkeyhint="search" placeholder="景點名稱，或貼上地圖連結"><button id="qgo" class="sgo" data-act="qasearch">搜尋</button></div>`}
+    ${QA.at ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">📍 位置已選好，取個名字就能加入</div>' : '<div class="eg">試試：<button data-act="qaeg" data-q="美麗海">美麗海</button><button data-act="qaeg" data-q="coffee people">coffee people</button><button data-act="qaeg" data-q="拉麵">拉麵</button></div>'}
     <div id="qares"></div><div id="qag"></div>`);
   QA.gq = null;
   if (!keep) { setTimeout(() => $('#qa')?.focus(), 280); renderQA(''); }
@@ -666,7 +667,7 @@ async function runQA(text, net) {
   if (my !== QA.seq) return;
   QA.loading = false; renderQA(q); setSearchBtn(false);
 }
-function setSearchBtn(busy) { const b = $('#qgo'); if (b) { b.textContent = busy ? '搜尋中…' : '🔍 搜尋'; b.disabled = !!busy; } }
+function setSearchBtn(busy) { const b = $('#qgo'); if (b) { b.textContent = busy ? '搜尋中…' : '搜尋'; b.disabled = !!busy; } }
 function openQAPreview(i) {
   const r = QA.results[i]; if (!r) return;
   QA.cur = { ...r };
@@ -897,6 +898,7 @@ document.addEventListener('click', async e => {
     case 'place': openPlace(id || el.dataset.pid); break;
     case 'placeform': openPlaceForm(id); break;
     case 'quickadd': openQuickAdd(); break;
+    case 'qaeg': { const i = $('#qa'); if (!i) break; i.value = el.dataset.q; await runQA(el.dataset.q, true); break; }
     case 'qasearch': { clearTimeout(QA.timer); const v = $('#qa')?.value || ''; if (!v.trim()) { toast('先打景點名稱'); $('#qa')?.focus(); break; } $('#qa')?.blur(); await runQA(v, true); break; }
     case 'qaprev': openQAPreview(+el.dataset.i); break;
     case 'qagoogle': {
