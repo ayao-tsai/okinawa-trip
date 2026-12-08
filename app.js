@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=11';
-import { createStore, isFirebase, COLLS } from './store.js?v=11';
-import { SPOTS } from './spots.js?v=11';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=12';
+import { createStore, isFirebase, COLLS } from './store.js?v=12';
+import { SPOTS } from './spots.js?v=12';
 
 /* ================= 常數 ================= */
 const CATS = {
@@ -466,8 +466,8 @@ function openPlace(id) {
     ${gEmbed(p)}
     <a class="glink" href="${esc(gmapUrl(p))}" target="_blank" rel="noopener">看照片、評論、營業時間 ↗</a>
     ${hasLL(p) ? '' : `<div class="sched" style="background:var(--coral-s)"><div class="lbl" style="color:var(--ink)">📍 還不在我們的地圖上</div>
-      <div style="font-size:12px;font-weight:700;line-height:1.6">在 Google 地圖按「分享 → 複製連結」，貼在下面就好</div>
-      <div class="row" style="margin-top:8px"><input id="reslink" class="grow" inputmode="url" placeholder="貼上 Google 地圖連結" style="border:var(--b);border-radius:12px;padding:9px 10px;font-size:14px;background:var(--card);min-width:0"><button class="btn sm dark" data-act="resolve" data-id="${p.id}">貼上</button></div>
+      <div style="font-size:12px;font-weight:700;line-height:1.6">從 Google 卡片或 App 複製地址貼在下面（漢字地址最準）</div>
+      <div class="row" style="margin-top:8px"><input id="resaddr" class="grow" placeholder="例如：沖縄県国頭郡恩納村真栄田1458" value="${esc(p.address || '')}" style="border:var(--b);border-radius:12px;padding:9px 10px;font-size:16px;background:var(--card);min-width:0"><button class="btn sm dark" data-act="geoaddr" data-id="${p.id}">找位置</button></div>
       <div id="resmsg" class="hint" style="font-size:11.5px;font-weight:700;margin-top:6px"></div>
       <button class="want" style="margin-top:4px;text-decoration:underline" data-act="locate" data-id="${p.id}">或自己在地圖上點</button></div>`}
     <div class="two">
@@ -540,7 +540,7 @@ function openQuickAdd(at, keep) {
   openSheet(`<h2 style="font-size:20px;font-weight:900">${QA.at ? '在這個位置新增景點' : '新增景點'}</h2>
     <div class="f" style="margin-top:10px"><input id="qa" autocomplete="off" enterkeyhint="search" placeholder="${QA.at ? '景點名稱' : '打景點名稱，或貼上 Google 地圖分享'}" style="font-size:16px;padding:13px 14px"></div>
     ${QA.at ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">📍 位置已選好，取個名字就能加入</div>' : '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">例如「美麗海」「coffee people」「拉麵」：停手一下就會出現 Google 地圖找到的店</div>'}
-    <div id="qag"></div><div id="qares"></div>`);
+    <div id="qares"></div><div id="qag"></div>`);
   QA.gq = null;
   if (!keep) { setTimeout(() => $('#qa')?.focus(), 280); renderQA(''); }
 }
@@ -559,8 +559,9 @@ function renderQA(q) {
   }).join('');
   const loading = QA.loading ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:10px 2px 0">搜尋地圖資料中…</div>' : '';
   const short = QA.shortOnly ? '<div class="warn">這個短連結暫時解不開。請在上面打景點名稱，連結會一起存起來。</div>' : '';
-  const none = !items && !QA.loading ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:2px 2px 0">（這次沒有找到）</div>' : '';
-  box.innerHTML = short + (QA.shortOnly ? '' : `<div class="sl">其他相關 <em>開放地圖資料</em></div>` + items + loading + none);
+  const none = !items && !QA.loading ? '<div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:10px 2px 0">清單裡找不到，改用下面 Google 找到的這家 ↓</div>' : '';
+  box.innerHTML = short + (QA.shortOnly ? '' : (items ? `<div class="sl">找到的景點 <em>📍 都已有位置</em></div>` + items : '') + loading + (items ? '' : none));
+  const det = $('#gdet'); if (det && !QA.loading) { const want = !items; if (det.open !== want) { det.open = want; fitEmbeds(); } }
 }
 const guessCat = q => /coffee|cafe|café|咖啡|珈琲|カフェ|甜點|冰|ぜんざい|スイーツ|bakery|麵包|パン/i.test(q) ? 'cafe'
   : /麵|麺|そば|食堂|拉麵|ラーメン|燒肉|焼肉|壽司|寿司|餐|料理|居酒屋|牛排|ステーキ|漢堡|burger|taco|タコス|食/i.test(q) ? 'food'
@@ -571,12 +572,14 @@ function updateQAGoogle(q) {
   QA.gq = q;
   if (!q || QA.shortOnly) { box.innerHTML = ''; return; }
   const cat = guessCat(q);
-  box.innerHTML = `<div class="sl">Google 地圖找到 <em>最相關的一家</em></div>
+  box.innerHTML = `<details id="gdet" ${QA.results.length ? '' : 'open'}><summary class="gsum">清單裡沒有？看 Google 找到的</summary>
     ${gEmbed({ name: q })}
     <div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:6px 2px 0">不是這家？打更完整的名稱，例如加上地名「恩納」。<a href="https://www.google.com/maps/search/${encodeURIComponent(q + ' 沖縄')}" target="_blank" rel="noopener" style="color:var(--ink)">看 Google 完整搜尋結果 ↗</a></div>
     <div class="f" style="margin-top:8px"><label>分類</label><div class="toggle">${Object.entries(CATS).map(([k, c]) => `<label><input type="radio" name="qcat" value="${k}" ${k === cat ? 'checked' : ''}><span class="chip">${c.emo} ${c.name}</span></label>`).join('')}</div></div>
     <div class="f" style="margin-top:8px"><label>景點名稱（可以改成 Google 上的正式名稱）</label><input id="qgname" value="${esc(q)}"></div>
-    <button class="btn dark full" style="margin-top:12px" data-act="qagoogle">＋ 加入景點池</button>`;
+    <div class="f" style="margin-top:8px"><label>地址（選填，貼了就能放上地圖）</label><input id="qgaddr" placeholder="例如：沖縄県国頭郡恩納村真栄田1458" autocomplete="off"><div class="hint">從 Google 卡片或 App 複製地址貼上；漢字地址最準</div></div>
+    <button class="btn dark full" style="margin-top:12px" data-act="qagoogle">＋ 加入景點池</button></details>`;
+  $('#gdet').addEventListener('toggle', fitEmbeds);
   fitEmbeds();
 }
 async function runQA(text) {
@@ -657,7 +660,7 @@ function backToQA() {
 }
 async function quickAdd(r) {
   const data = { name: r.name, gmap: QA.link || '', cat: r.cat || 'sight', region: r.region || (hasLL(r) ? guessRegion(r.lat, r.lng) : ''), stay: 60, mapcode: '',
-    elder: !!r.elder, rain: !!r.rain, note: '', lat: hasLL(r) ? r.lat : null, lng: hasLL(r) ? r.lng : null,
+    elder: !!r.elder, rain: !!r.rain, note: '', address: r.address || '', lat: hasLL(r) ? r.lat : null, lng: hasLL(r) ? r.lng : null,
     by: me, createdAt: Date.now(), updatedBy: me, updatedAt: Date.now(), wants: { [me]: true } };
   QA.link = '';
   let id = null;
@@ -681,17 +684,38 @@ async function resolveLink(text) {
   return null;
 }
 
+/* ---------- 地址 → 座標（國土地理院，找不到再用開放地圖） ---------- */
+const T2J = { '繩': '縄', '縣': '県', '國': '国', '榮': '栄', '瀨': '瀬', '濱': '浜', '讀': '読', '邊': '辺', '與': '与', '傳': '伝', '戶': '戸', '黑': '黒', '廣': '広', '澤': '沢', '龜': '亀', '藝': '芸', '驛': '駅', '號': '号', '鄉': '郷', '區': '区', '條': '条', '圓': '円', '島': '島', '轉': '転', '惠': '恵', '會': '会', '學': '学', '來': '来', '濟': '済', '滿': '満', '豐': '豊', '實': '実', '關': '関', '舊': '旧', '廳': '庁', '齋': '斎', '樂': '楽', '藏': '蔵' };
+async function geocodeAddr(addr) {
+  let a = String(addr || '').replace(/〒?\s*\d{3}-?\d{4}/g, '').replace(/日本|Japan/gi, '').trim();
+  if (!a) return null;
+  if (/[\u3040-\u9fff]/.test(a)) {
+    const ja = [...a].map(ch => T2J[ch] || ch).join('').replace(/\s+/g, '');
+    try {
+      const r = await (await fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(ja))).json();
+      const hit = (r || []).map(x => ({ lng: x.geometry.coordinates[0], lat: x.geometry.coordinates[1], label: x.properties.title })).find(inOkinawa);
+      if (hit) return hit;
+    } catch {}
+  }
+  try {
+    const r = await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&countrycodes=jp&accept-language=zh-TW,ja&q=${encodeURIComponent(a)}`)).json();
+    const hit = (r || []).map(x => ({ lat: +x.lat, lng: +x.lon, label: x.display_name.split(',').slice(0, 2).join(' ') })).find(inOkinawa);
+    if (hit) return hit;
+  } catch {}
+  return null;
+}
+
 /* ---------- 在地圖上點出位置 ---------- */
 let pickMap = null;
-function openLocate(id) {
+function openLocate(id, found) {
   const p = place(id); if (!p) return;
   QA.locId = id; QA.loc = hasLL(p) ? { lat: p.lat, lng: p.lng } : null;
-  openSheet(`<h2 style="font-size:19px;font-weight:900;line-height:1.3">${hasLL(p) ? '調整' : '最後一步：點出'}「${esc(p.name)}」的位置</h2>
-    <div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:4px 2px 0">對照 Google 的紅色圖釘和地址，在下面地圖點同一個地方（可以放大）</div>
+  openSheet(`<h2 style="font-size:19px;font-weight:900;line-height:1.3">${found ? '位置對嗎？' : `${hasLL(p) ? '調整' : '點出'}「${esc(p.name)}」的位置`}</h2>
+    <div class="hint" style="font-size:11.5px;color:var(--muted);font-weight:700;margin:4px 2px 0">${found ? `依地址找到「${esc(found)}」。跟 Google 的紅色圖釘不同的話，在下面地圖點一下修正` : '對照 Google 的紅色圖釘和地址，在下面地圖點同一個地方（可以放大）'}</div>
     ${gEmbed(p).replace('class="gembed"', 'class="gembed" data-r="0.62"')}
     <div id="pickmap" style="height:230px;border:var(--b);border-radius:18px;overflow:hidden;margin-top:10px"></div>
     <div class="pickhint" id="locok" style="${QA.loc ? '' : 'display:none'}"><span id="loctxt">${QA.loc ? `✓ 位置已設定（${guessRegion(QA.loc.lat, QA.loc.lng)}）` : ''}</span></div>
-    <div class="row" style="margin-top:10px"><button class="btn grow" data-act="close">之後再設</button><button class="btn dark grow" data-act="locsave">完成</button></div>`);
+    <div class="row" style="margin-top:10px">${found ? '<button class="btn grow" data-act="close">沒錯</button><button class="btn dark grow" data-act="locsave">儲存修正</button>' : '<button class="btn grow" data-act="close">之後再設</button><button class="btn dark grow" data-act="locsave">完成</button>'}</div>`);
   setTimeout(() => {
     if (pickMap) { pickMap.remove(); pickMap = null; }
     const el = $('#pickmap'); if (!el) return;
@@ -850,13 +874,26 @@ document.addEventListener('click', async e => {
     case 'qagoogle': {
       const name = $('#qgname')?.value.trim() || QA.gq || $('#qa')?.value.trim(); if (!name) break;
       const cat = document.querySelector('input[name=qcat]:checked')?.value || 'sight';
-      await quickAdd({ name, cat });
-      const inp = $('#qa'); if (inp) { inp.value = ''; QA.results = []; QA.q = ''; renderQA(''); inp.focus(); }
+      const addr = $('#qgaddr')?.value.trim() || '';
+      let g = null;
+      if (addr) { el.textContent = '找位置中…'; g = await geocodeAddr(addr); if (!g) toast('地址找不到位置，先加入；之後可以在景點裡再試'); }
+      const nid = await quickAdd(g ? { name, cat, lat: g.lat, lng: g.lng, region: guessRegion(g.lat, g.lng), address: addr } : { name, cat, address: addr });
+      if (nid && g) { setTimeout(() => openLocate(nid, g.label), 200); break; }
+      const inp = $('#qa'); if (inp) { inp.value = ''; QA.results = []; QA.q = ''; QA.gq = null; renderQA(''); inp.focus(); }
       break;
     }
     case 'gunlock': el.remove(); break;
     case 'mapunlock': map.dragging.enable(); el.remove(); break;
     case 'locate': openLocate(id); break;
+    case 'geoaddr': {
+      const v = $('#resaddr')?.value.trim(); const msg = $('#resmsg');
+      if (!v) return toast('先貼上地址');
+      if (msg) msg.textContent = '找位置中…';
+      const g = await geocodeAddr(v);
+      if (!g) { if (msg) msg.textContent = '這個地址找不到位置。試試漢字地址，或用下面的「自己在地圖上點」'; break; }
+      await act(() => store.update('places', id, { lat: g.lat, lng: g.lng, region: guessRegion(g.lat, g.lng), address: v, updatedBy: me, updatedAt: Date.now() }));
+      openLocate(id, g.label); break;
+    }
     case 'resolve': {
       const v = $('#reslink')?.value.trim(); const msg = $('#resmsg');
       if (!v) return toast('先貼上連結');

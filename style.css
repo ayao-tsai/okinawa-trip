@@ -236,3 +236,11 @@ a{color:inherit}
 #mapwrap{position:relative}
 .maplock{position:absolute;left:26px;bottom:12px;z-index:500;background:rgba(30,29,27,.78);color:#fff;font-size:11.5px;font-weight:800;padding:5px 11px;border-radius:999px}
 .gap{height:8px}
+
+/* v12：Google 區塊可收合 */
+#gdet{margin-top:14px}
+.gsum{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:900;letter-spacing:.06em;padding:10px 12px;border:1.6px dashed #B9AF9C;border-radius:14px}
+.gsum::-webkit-details-marker{display:none}
+.gsum:after{content:"▾";font-size:14px}
+#gdet[open] .gsum{border-style:solid;border-color:transparent;padding:4px 2px}
+#gdet[open] .gsum:after{content:"▴"}
