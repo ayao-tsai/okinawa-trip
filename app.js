@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=12';
-import { createStore, isFirebase, COLLS } from './store.js?v=12';
-import { SPOTS } from './spots.js?v=12';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=13';
+import { createStore, isFirebase, COLLS } from './store.js?v=13';
+import { SPOTS } from './spots.js?v=13';
 
 /* ================= 常數 ================= */
 const CATS = {
@@ -106,7 +106,19 @@ function fitEmbeds() {
 window.addEventListener('resize', fitEmbeds);
 const navUrl = p => !hasLL(p) && cidOf(p.gmap) ? `https://www.google.com/maps?cid=${cidOf(p.gmap)}` : `https://www.google.com/maps/dir/?api=1&destination=${hasLL(p) ? p.lat + ',' + p.lng : encodeURIComponent(p.name + ' 沖繩')}&travelmode=driving`;
 
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200); }
+function toastAct(msg, label, actName) {
+  const t = $('#toast'); t.innerHTML = `<span>${esc(msg)}</span><button data-act="${actName}">${esc(label)}</button>`; t.classList.add('show', 'act');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show', 'act'), 5000);
+}
+function afterAdd(id, name) {
+  if (!id) return;
+  UI.just = id; UI.cat = UI.region = UI.flag = 'all';
+  clearTimeout(afterAdd.t); afterAdd.t = setTimeout(() => { UI.just = null; schedule(); }, 6000);
+  if (!location.hash.startsWith('#/pool')) location.hash = '#/pool';
+  schedule();
+  setTimeout(() => { toastAct(`已加入「${name}」`, '＋ 再加一個', 'quickadd'); document.querySelector('.pc.just')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 120);
+}
+function toast(msg) { $('#toast').classList.remove('act'); const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200); }
 async function act(fn, ok) { try { await fn(); if (ok) toast(ok); } catch (e) { console.error(e); toast('存檔失敗：' + (e.code || e.message || e)); } }
 
 const avIn = m => m.img ? `<img src="${esc(m.img)}" alt="${esc(m.short)}">` : esc(m.short);
@@ -227,13 +239,14 @@ function filteredPlaces() {
     (UI.cat === 'all' || p.cat === UI.cat) &&
     (UI.region === 'all' || p.region === UI.region) &&
     (UI.flag === 'all' || (UI.flag === 'elder' && p.elder) || (UI.flag === 'rain' && p.rain) || (UI.flag === 'unsched' && !stopOf(p.id)))
-  ).sort((a, b) => wantIds(b).length - wantIds(a).length || (b.createdAt || 0) - (a.createdAt || 0));
+  ).sort((a, b) => (b.id === UI.just) - (a.id === UI.just) || wantIds(b).length - wantIds(a).length || (b.createdAt || 0) - (a.createdAt || 0));
 }
 function placeCard(p) {
   const c = CATS[p.cat] || CATS.other, st = stopOf(p.id), w = wantIds(p);
-  return `<button class="pc" data-act="place" data-id="${p.id}">
+  const just = p.id === UI.just;
+  return `<button class="pc${just ? ' just' : ''}" data-act="place" data-id="${p.id}">
     <div class="emo" style="background:var(--${c.c})">${c.emo}</div>
-    <div style="min-width:0"><h4>${esc(p.name)}</h4><div class="m">${esc(p.region || '')}${p.region ? '・' : ''}${esc(c.name)}　${esc(mname(p.by))} 加的${hasLL(p) ? '' : '　📍 未上地圖'}</div></div>
+    <div style="min-width:0"><h4>${esc(p.name)}${just ? ' <span class="jtag">剛加入</span>' : ''}</h4><div class="m">${esc(p.region || '')}${p.region ? '・' : ''}${esc(c.name)}　${esc(mname(p.by))} 加的${hasLL(p) ? '' : '　📍 未上地圖'}</div></div>
     <div class="r">${w.length ? `<span class="avs">${w.map(avatar).join('')}</span>` : `<span class="want">♡ 0</span>`}
     ${st ? `<span class="dtag" style="background:var(--${DAYC[st.day - 1]})">Day ${st.day}</span>` : ''}</div></button>`;
 }
@@ -438,8 +451,9 @@ function initSortable(n) {
 }
 
 /* ================= 底部面板 ================= */
-function openSheet(html) {
-  $('#sheet').innerHTML = `<div class="grab"></div>` + html;
+function openSheet(html, back) {
+  $('#sheet').innerHTML = `<div class="grab"></div><div class="sbar">${back ? `<button class="sback" data-act="${back.act}" data-id="${back.id || ''}">‹ ${esc(back.label)}</button>` : '<span></span>'}<button class="sx" data-act="close" aria-label="關閉">✕</button></div>` + html;
+  $('#sheet').style.transform = '';
   $('#scrim').style.display = 'block';
   requestAnimationFrame(() => { $('#scrim').classList.add('show'); $('#sheet').classList.add('show'); fitEmbeds(); });
 }
@@ -449,6 +463,12 @@ function closeSheet() {
   setTimeout(() => { if (!$('#sheet').classList.contains('show')) $('#scrim').style.display = 'none'; }, 250);
 }
 $('#scrim').onclick = closeSheet;
+{ // 頂端往下拉關閉
+  const sh = $('#sheet'); let y0 = null, dy = 0;
+  sh.addEventListener('touchstart', e => { const t = e.touches[0], top = sh.getBoundingClientRect().top; y0 = (t.clientY - top < 56 && !e.target.closest('input,button,select,textarea,a,iframe')) || (sh.scrollTop <= 0 && e.target.closest('.grab,.sbar')) ? t.clientY : null; dy = 0; }, { passive: true });
+  sh.addEventListener('touchmove', e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); sh.style.transition = 'none'; sh.style.transform = `translate(-50%, ${dy}px)`; }, { passive: true });
+  sh.addEventListener('touchend', () => { if (y0 == null) return; sh.style.transition = ''; sh.style.transform = ''; if (dy > 80) closeSheet(); y0 = null; });
+}
 
 /* ---------- 景點詳情 ---------- */
 function openPlace(id) {
@@ -664,7 +684,7 @@ async function quickAdd(r) {
     by: me, createdAt: Date.now(), updatedBy: me, updatedAt: Date.now(), wants: { [me]: true } };
   QA.link = '';
   let id = null;
-  await act(async () => { id = await store.add('places', data); }, `已加入「${r.name}」`);
+  await act(async () => { id = await store.add('places', data); });
   return id;
 }
 
@@ -748,8 +768,8 @@ function openPlaceForm(id, d) {
     <div class="f"><label>Mapcode（選填，租車導航用）</label><input name="mapcode" value="${esc(draft.mapcode || '')}" placeholder="例如 553 075 797*88" inputmode="numeric"></div>
     <div class="f"><label>標籤</label><div class="toggle"><label><input type="checkbox" name="elder" ${draft.elder ? 'checked' : ''}><span class="chip">👴 長輩友善</span></label><label><input type="checkbox" name="rain" ${draft.rain ? 'checked' : ''}><span class="chip">☔ 雨天可</span></label></div></div>
     <div class="f"><label>備註</label><textarea name="note" placeholder="營業時間、門票、要注意的事…">${esc(draft.note || '')}</textarea></div>
-    <div class="formacts">${p ? '<button type="button" class="btn danger" data-act="delplace" style="flex:0 0 auto">刪除</button>' : ''}<button type="button" class="btn" data-act="close">取消</button><button type="button" class="btn dark" data-act="saveplace">儲存</button></div>
-  </form>`);
+    <div class="formacts">${p ? '<button type="button" class="btn danger" data-act="delplace" style="flex:0 0 auto">刪除</button>' : ''}<button type="button" class="btn" data-act="${p ? 'place' : 'close'}" data-id="${p ? p.id : ''}">取消</button><button type="button" class="btn dark" data-act="saveplace">儲存</button></div>
+  </form>`, p ? { act: 'place', id: p.id, label: '回景點' } : null);
 }
 async function savePlace() {
   readForm();
@@ -878,8 +898,8 @@ document.addEventListener('click', async e => {
       let g = null;
       if (addr) { el.textContent = '找位置中…'; g = await geocodeAddr(addr); if (!g) toast('地址找不到位置，先加入；之後可以在景點裡再試'); }
       const nid = await quickAdd(g ? { name, cat, lat: g.lat, lng: g.lng, region: guessRegion(g.lat, g.lng), address: addr } : { name, cat, address: addr });
-      if (nid && g) { setTimeout(() => openLocate(nid, g.label), 200); break; }
-      const inp = $('#qa'); if (inp) { inp.value = ''; QA.results = []; QA.q = ''; QA.gq = null; renderQA(''); inp.focus(); }
+      closeSheet(); afterAdd(nid, name);
+      if (nid && g) setTimeout(() => openLocate(nid, g.label), 350);
       break;
     }
     case 'gunlock': el.remove(); break;
@@ -919,12 +939,12 @@ document.addEventListener('click', async e => {
     case 'qaadd': {
       const r = QA.cur; if (!r) break;
       r.elder = !!$('#qelder')?.checked; r.rain = !!$('#qrain')?.checked;
-      await quickAdd(r); backToQA(); break;
+      const nid = await quickAdd(r); closeSheet(); afterAdd(nid, r.name); break;
     }
     case 'qaname': {
       const name = $('#qa')?.value.trim(); if (!name) return toast('先打名稱');
-      await quickAdd(QA.at ? { name, lat: QA.at.lat, lng: QA.at.lng } : { name });
-      if (QA.at) closeSheet(); else { $('#qa').value = ''; QA.results = []; renderQA(''); $('#qa').focus(); }
+      const nid = await quickAdd(QA.at ? { name, lat: QA.at.lat, lng: QA.at.lng } : { name });
+      closeSheet(); afterAdd(nid, name);
       break;
     }
     case 'saveplace': await savePlace(); break;

@@ -244,3 +244,14 @@ a{color:inherit}
 .gsum:after{content:"▾";font-size:14px}
 #gdet[open] .gsum{border-style:solid;border-color:transparent;padding:4px 2px}
 #gdet[open] .gsum:after{content:"▴"}
+
+/* v13：面板返回／關閉、剛加入 */
+.sbar{display:flex;justify-content:space-between;align-items:center;margin:-4px 0 6px;position:sticky;top:-12px;z-index:3;padding-top:2px}
+.sx{width:36px;height:36px;border:var(--b);border-radius:50%;background:var(--card);font-size:15px;font-weight:900;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink)}
+.sback{border:var(--b);border-radius:999px;background:var(--card);padding:7px 13px;font-size:13px;font-weight:900;cursor:pointer;color:var(--ink)}
+.pc.just{background:#FFF1C2;outline:3px solid var(--coral);outline-offset:2px}
+.jtag{display:inline-block;font-size:10.5px;background:var(--yellow);border:1.6px solid var(--ink);border-radius:999px;padding:0 7px;vertical-align:2px;margin-left:4px}
+.toast.act{pointer-events:auto;display:flex;gap:10px;align-items:center;border-radius:16px;padding:8px 8px 8px 14px;max-width:calc(100% - 32px)}
+.toast.act button{background:var(--yellow);color:var(--ink);border:0;border-radius:10px;padding:6px 10px;font-weight:900;font-size:13px;white-space:nowrap;cursor:pointer}
+.toast.act{width:max-content;min-width:260px;white-space:nowrap}
+.toast.act span{white-space:normal;flex:1}
