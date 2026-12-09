@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=19';
-import { createStore, isFirebase, COLLS } from './store.js?v=19';
-import { SPOTS } from './spots.js?v=19';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=20';
+import { createStore, isFirebase, COLLS } from './store.js?v=20';
+import { SPOTS } from './spots.js?v=20';
 
 /* ================= 常數 ================= */
 const CATS = {
@@ -375,6 +375,17 @@ async function seedMeals() {
   await store.set('days', 'meta', { mealsSeeded: true });
   const O = { breakfast: -1000, lunch: 1000, dinner: 1001 };
   await Promise.all(Array.from({ length: N }, (_, i) => i + 1).flatMap(n => Object.keys(MEALS).map(k => store.set('stops', `meal-d${n}-${k[0]}`, { day: n, meal: k, order: O[k], by: 'system' }))));
+}
+
+let flightSeeding = false;
+async function seedFlights() {
+  if (flightSeeding || !loaded.has('days')) return;
+  if (S.days.find(d => d.id === 'meta')?.flightsSeeded) return;
+  flightSeeding = true;
+  await store.set('days', 'meta', { flightsSeeded: true });
+  const fl = (no, from, fromT, to, toT) => ({ fl_airline: '樂桃航空 Peach', fl_no: no, fl_from: from, fl_fromT: fromT, fl_to: to, fl_toT: toT, fl_note: 'A320・Standard 票價' });
+  if (!dayMeta(1).fl_no) await store.set('days', 'd1', fl('MM922', '桃園 TPE', '09:45', '那霸 OKA', '12:25'));
+  if (!dayMeta(N).fl_no) await store.set('days', 'd' + N, fl('MM925', '那霸 OKA', '13:35', '桃園 TPE', '14:20'));
 }
 
 /* ---------- 行前 ---------- */
@@ -1173,7 +1184,7 @@ async function boot() {
   try { store = await createStore(isFirebase ? code : 'demo'); }
   catch (e) { console.error(e); renderGate(); toast('連線失敗：' + (e.code || e.message)); return; }
   render();
-  COLLS.forEach(c => store.subscribe(c, list => { S[c] = list; loaded.add(c); seedIfNeeded(); seedMeals(); schedule(); },
+  COLLS.forEach(c => store.subscribe(c, list => { S[c] = list; loaded.add(c); seedIfNeeded(); seedMeals(); seedFlights(); schedule(); },
     err => { toast(err.code === 'permission-denied' ? '沒有權限：請確認通關碼與 Firebase 規則' : '同步錯誤：' + err.code); }));
 }
 
