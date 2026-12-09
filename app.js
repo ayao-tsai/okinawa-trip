@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=20';
-import { createStore, isFirebase, COLLS } from './store.js?v=20';
-import { SPOTS } from './spots.js?v=20';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=21';
+import { createStore, isFirebase, COLLS } from './store.js?v=21';
+import { SPOTS } from './spots.js?v=21';
 
 /* ================= 常數 ================= */
 const CATS = {
@@ -84,6 +84,28 @@ function parseCoords(url) {
   if (!url) return null;
   const pats = [/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/, /@(-?\d+\.\d+),(-?\d+\.\d+)/, /[?&](?:q|query|ll|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/];
   for (const p of pats) { const m = decodeURIComponent(url).match(p); if (m) return { lat: +m[1], lng: +m[2] }; }
+  return null;
+}
+/* ---------- 實際道路路線（OSRM 公開服務，失敗就退回直線估算） ---------- */
+const ROUTES = (() => { try { return JSON.parse(localStorage.getItem('oki-routes') || '{}'); } catch (e) { return {}; } })();
+const routePending = new Set();
+const rkey = (a, b) => [a, b].map(p => (+p.lat).toFixed(4) + ',' + (+p.lng).toFixed(4)).join('|');
+function routeOf(a, b) {
+  const k = rkey(a, b), r = ROUTES[k];
+  if (r && r.g) return r;
+  if (r && r.fail && Date.now() - r.fail < 600000) return null;
+  if (!routePending.has(k)) {
+    routePending.add(k);
+    fetch(`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`)
+      .then(x => x.json()).then(j => {
+        const rt = j.routes && j.routes[0];
+        if (!rt) throw 0;
+        const g = rt.geometry.coordinates.filter((_, i, arr) => i % Math.ceil(arr.length / 300) === 0 || i === arr.length - 1).map(c => [c[1], c[0]]);
+        ROUTES[k] = { g, km: Math.round(rt.distance / 100) / 10, min: Math.max(1, Math.round(rt.duration / 60)) };
+        try { localStorage.setItem('oki-routes', JSON.stringify(ROUTES)); } catch (e) {}
+      }).catch(() => { ROUTES[k] = { fail: Date.now() }; })
+      .finally(() => { routePending.delete(k); schedule(); });
+  }
   return null;
 }
 function driveMin(a, b) {
@@ -291,7 +313,7 @@ function viewDay({ n }) {
   if (n === N) warn = '🧳 最後一天：退房、加油、還車，預留時間到機場。';
   const all = dayAll(n);
   const pts = [a.stay || a.pt, ...all.map(s => place(s.placeId)), b.stay || b.pt];
-  const drv = i => { const x = pts[i], y = pts[i + 1]; return hasLL(x) && hasLL(y) ? `<div class="drv">🚗 約 ${driveMin(x, y)} 分（估）</div>` : `<div class="gap"></div>`; };
+  const drv = i => { const x = pts[i], y = pts[i + 1]; return hasLL(x) && hasLL(y) ? (() => { const r = routeOf(x, y); return r ? `<div class="drv">🚗 約 ${r.min} 分・${r.km} 公里</div>` : `<div class="drv">🚗 約 ${driveMin(x, y)} 分（估）</div>`; })() : `<div class="gap"></div>`; };
   const ep = (e, cls) => `<div class="stop endpoint ${cls}" ${e.stay ? `data-act="stayinfo" data-id="${e.stay.id}"` : 'data-act="go" data-v="#/stay"'}><span class="mkn">${e.icon}</span><div class="body"><h4>${esc(e.label)}</h4><div class="m">${e.sub}</div></div></div>`;
   let rows = ep(a, 'start') + drv(0);
   let lastT = '', sn = 0;
@@ -518,7 +540,11 @@ function updateMap(r) {
     });
     if (b.pt) { tip(L.marker([b.pt.lat, b.pt.lng], { icon: num('✈', 'var(--lav)') }).addTo(layer), b.pt.name); line.push([b.pt.lat, b.pt.lng]); }
     if (hasLL(b.stay)) { tip(L.marker([b.stay.lat, b.stay.lng], { icon: num('⌂', 'var(--lav)') }).addTo(layer), b.stay.name); line.push([b.stay.lat, b.stay.lng]); }
-    if (line.length > 1) L.polyline(line, { color: '#1E1D1B', weight: 2.5, dashArray: '6 7', opacity: .85 }).addTo(layer);
+    for (let i = 0; i < line.length - 1; i++) {
+      const A = { lat: line[i][0], lng: line[i][1] }, B2 = { lat: line[i + 1][0], lng: line[i + 1][1] }, r2 = routeOf(A, B2);
+      if (r2) L.polyline(r2.g, { color: '#1E1D1B', weight: 3.5, opacity: .85 }).addTo(layer);
+      else L.polyline([line[i], line[i + 1]], { color: '#1E1D1B', weight: 2.5, dashArray: '6 7', opacity: .6 }).addTo(layer);
+    }
     pts.push(...line);
   }
   refreshLabels();
