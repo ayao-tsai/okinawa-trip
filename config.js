@@ -10,7 +10,7 @@ export const TRIP = {
 export const MEMBERS = [
   { id: 'yao',  name: '耀文', short: '耀', color: '#F6C453', img: 'avatars/yao.png' },
   { id: 'xuan', name: '萱',   short: '萱', color: '#F3A08B', img: 'avatars/xuan.png' },
-  { id: 'sis',  name: '妹妹', short: '妹', color: '#9FD4E2', img: 'avatars/sis.png' },
+  { id: 'sis',  name: '妹妹', short: '妹', color: '#9FD4E2', img: 'avatars/sis.png?v=2' },
   { id: 'mom',  name: '媽媽', short: '媽', color: '#C9B6EA', img: 'avatars/mom.png' },
   { id: 'dad',  name: '爸爸', short: '爸', color: '#A9D9BC', img: 'avatars/dad.png' },
 ];
