@@ -1,11 +1,12 @@
-import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=21';
-import { createStore, isFirebase, COLLS } from './store.js?v=21';
-import { SPOTS } from './spots.js?v=21';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=22';
+import { createStore, isFirebase, COLLS } from './store.js?v=22';
+import { SPOTS } from './spots.js?v=22';
 
 /* ================= 常數 ================= */
+const px = (n, c = '') => `<img class="px ${c}" src="icons/${n}.png?v=1" alt="" draggable="false">`;
 const CATS = {
-  sight: { name: '景點', emo: '🏞', c: 'sky' },
-  food:  { name: '吃',   emo: '🍜', c: 'yellow' },
+  sight: { name: '景點', emo: px('camera'), c: 'sky' },
+  food:  { name: '吃',   emo: px('bowl'), c: 'yellow' },
   cafe:  { name: '咖啡甜點', emo: '☕', c: 'lav' },
   shop:  { name: '購物', emo: '🛍', c: 'coral' },
   other: { name: '其他', emo: '📍', c: 'mint' },
@@ -164,13 +165,7 @@ const go = h => { if (location.hash === h) render(); else location.hash = h; };
 window.addEventListener('hashchange', () => { closeSheet(); render(); window.scrollTo(0, 0); });
 
 /* ================= 圖示 ================= */
-const ICON = {
-  home: '<svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
-  pool: '<svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
-  day: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
-  prep: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>',
-  stay: '<svg viewBox="0 0 24 24"><path d="M3 19V7M3 14h18v5M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.8"/></svg>',
-};
+const ICON = { home: px('suitcase'), pool: px('map'), day: px('calendar'), prep: px('clipboard'), stay: px('house') };
 
 /* ================= 主畫面 ================= */
 function render() {
@@ -231,7 +226,7 @@ function viewHome() {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const diff = Math.round((dayDate(1) - today) / 864e5);
   let big;
-  if (diff > 0) big = `<div class="n">${diff}</div><div class="l">天後<br>出發 ✈</div>`;
+  if (diff > 0) big = `<div class="n">${diff}</div><div class="l">天後<br>出發 ${px('plane','s')}</div>`;
   else if (diff > -N) big = `<div class="n">D${1 - diff}</div><div class="l">旅程中<br>玩得開心</div>`;
   else big = `<div class="n">✓</div><div class="l">旅程<br>結束了</div>`;
   const done = S.checklist.filter(c => c.done).length, tot = S.checklist.length;
@@ -240,11 +235,11 @@ function viewHome() {
   const days = Array.from({ length: N }, (_, i) => {
     const n = i + 1, st = dayStops(n), meta = dayMeta(n), hl = place(meta.highlight);
     const title = meta.title || (st.length ? st.slice(0, 3).map(s => place(s.placeId).name).join('・') : '');
-    const night = n === N ? '✈ 回家' : (stayForNight(n) ? '🏨 ' + stayForNight(n).name : '🏨 住宿待定');
+    const night = n === N ? px('plane', 's') + ' 回家' : px('house', 's') + ' ' + esc(stayForNight(n) ? stayForNight(n).name : '住宿待定');
     const empty = !title;
     return `<button class="day ${empty ? 'empty' : ''}" style="${empty ? '' : `background:var(--${DAYC[i]}-s)`}" data-act="go" data-v="#/day/${n}">
       <div class="dn"><small>DAY</small>${String(n).padStart(2, '0')}</div>
-      <div style="min-width:0"><h4>${empty ? '<span style="color:var(--muted)">還沒排景點</span>' : esc(title)}</h4><p>${mdw(dayDate(n))}${hl ? '　★ ' + esc(hl.name) : ''}　${esc(night)}</p></div>
+      <div style="min-width:0"><h4>${empty ? '<span style="color:var(--muted)">還沒排景點</span>' : esc(title)}</h4><p>${mdw(dayDate(n))}${hl ? '　★ ' + esc(hl.name) : ''}　${night}</p></div>
       <span class="go">${empty ? '＋' : '›'}</span></button>`;
   }).join('');
   return `<div class="pad">
@@ -296,11 +291,11 @@ const AIRPORT = { lat: 26.1958, lng: 127.6459, name: '那霸機場' };
 const timeSpan = t => `<span class="tt">${esc(t)}</span>`;
 function endpoint(kind, n) {
   if (kind === 'start') {
-    if (n === 1) return { label: '那霸機場 抵達', sub: '取車後出發' + ((dayMeta(1).fl_toT || dayMeta(1).arrive) ? '・' + timeSpan(dayMeta(1).fl_toT || dayMeta(1).arrive) : ''), icon: '✈', pt: AIRPORT };
+    if (n === 1) return { label: '那霸機場 抵達', sub: '取車後出發' + ((dayMeta(1).fl_toT || dayMeta(1).arrive) ? '・' + timeSpan(dayMeta(1).fl_toT || dayMeta(1).arrive) : ''), icon: px('plane'), pt: AIRPORT };
     const s = stayForNight(n - 1);
     return s ? { label: s.name, sub: s.outTime ? `${esc(s.outTime)} 前退房` : '從住宿出發', icon: '⌂', stay: s } : { label: '住宿待定', sub: '到住宿頁新增', icon: '⌂' };
   }
-  if (n === N) return { label: '那霸機場・回家', sub: '還車後搭機' + ((dayMeta(N).fl_fromT || dayMeta(N).depart) ? '・' + timeSpan(dayMeta(N).fl_fromT || dayMeta(N).depart) + ' 起飛' : ''), icon: '✈', pt: AIRPORT };
+  if (n === N) return { label: '那霸機場・回家', sub: '還車後搭機' + ((dayMeta(N).fl_fromT || dayMeta(N).depart) ? '・' + timeSpan(dayMeta(N).fl_fromT || dayMeta(N).depart) + ' 起飛' : ''), icon: px('plane'), pt: AIRPORT };
   const s = stayForNight(n);
   return s ? { label: s.name, sub: s.inTime ? `${esc(s.inTime)} 起可入住` : '今晚住這', icon: '⌂', stay: s } : { label: '今晚住宿待定', sub: '到住宿頁新增', icon: '⌂' };
 }
@@ -313,7 +308,7 @@ function viewDay({ n }) {
   if (n === N) warn = '🧳 最後一天：退房、加油、還車，預留時間到機場。';
   const all = dayAll(n);
   const pts = [a.stay || a.pt, ...all.map(s => place(s.placeId)), b.stay || b.pt];
-  const drv = i => { const x = pts[i], y = pts[i + 1]; return hasLL(x) && hasLL(y) ? (() => { const r = routeOf(x, y); return r ? `<div class="drv">🚗 約 ${r.min} 分・${r.km} 公里</div>` : `<div class="drv">🚗 約 ${driveMin(x, y)} 分（估）</div>`; })() : `<div class="gap"></div>`; };
+  const drv = i => { const x = pts[i], y = pts[i + 1]; return hasLL(x) && hasLL(y) ? (() => { const r = routeOf(x, y); return r ? `<div class="drv">${px('car','s')} 約 ${r.min} 分・${r.km} 公里</div>` : `<div class="drv">${px('car','s')} 約 ${driveMin(x, y)} 分（估）</div>`; })() : `<div class="gap"></div>`; };
   const ep = (e, cls) => `<div class="stop endpoint ${cls}" ${e.stay ? `data-act="stayinfo" data-id="${e.stay.id}"` : 'data-act="go" data-v="#/stay"'}><span class="mkn">${e.icon}</span><div class="body"><h4>${esc(e.label)}</h4><div class="m">${e.sub}</div></div></div>`;
   let rows = ep(a, 'start') + drv(0);
   let lastT = '', sn = 0;
@@ -321,7 +316,7 @@ function viewDay({ n }) {
     if (s.meal) {
       const p = place(s.placeId), nm = mealName(s), bad = s.time && lastT && s.time < lastT; if (s.time) lastT = s.time;
       rows += `<div class="stop meal ${nm ? '' : 'e'}" data-id="${s.id}" data-act="mealedit">
-        <span class="mkn mealk">🍴</span>
+        <span class="mkn mealk">${px('bowl')}</span>
         <div class="body"><span class="t">${esc(MEALS[s.meal] || '用餐')}</span><h4>${nm ? esc(nm) : '＋ 還沒決定，點一下選'}</h4>${nm ? `<div class="m">${[s.time ? timeSpan(s.time) : '', p && p.region ? esc(p.region) : ''].filter(Boolean).join('・')}</div>` : ''}${p && p.hours ? `<div class="hr">🕘 ${esc(p.hours)}</div>` : ''}${bad ? '<div class="hr warnt">⚠ 時間跟順序對不上</div>' : ''}</div>
         <span class="handle" data-act="noop">⋮⋮</span></div>` + drv(i + 1);
       return;
@@ -336,8 +331,8 @@ function viewDay({ n }) {
   });
   rows += ep(b, 'end');
   const hlBox = hl
-    ? `<button class="hl" data-act="place" data-id="${hl.id}"><div><div class="tg">★ 本日主打</div><h3>${esc(hl.name)}</h3><div class="s">${st.length} 站${meta.title ? '・' + esc(meta.title) : ''}</div></div><span class="ring"><b style="font-family:var(--num);font-size:18px">${st.length}</b></span></button>`
-    : `<button class="hl" data-act="dayedit" data-n="${n}"><div><div class="tg">★ 本日主打</div><h3 style="opacity:.6">${st.length ? '點這裡選本日主打' : '先從景點池加入景點'}</h3><div class="s">${meta.title ? esc(meta.title) : mdw(dayDate(n))}</div></div><span class="ring"><b style="font-family:var(--num);font-size:18px">${st.length}</b></span></button>`;
+    ? `<button class="hl" data-act="place" data-id="${hl.id}"><div><div class="tg">${px('star','s')} 本日主打</div><h3>${esc(hl.name)}</h3><div class="s">${st.length} 站${meta.title ? '・' + esc(meta.title) : ''}</div></div><span class="ring"><b style="font-family:var(--num);font-size:18px">${st.length}</b></span></button>`
+    : `<button class="hl" data-act="dayedit" data-n="${n}"><div><div class="tg">${px('star','s')} 本日主打</div><h3 style="opacity:.6">${st.length ? '點這裡選本日主打' : '先從景點池加入景點'}</h3><div class="s">${meta.title ? esc(meta.title) : mdw(dayDate(n))}</div></div><span class="ring"><b style="font-family:var(--num);font-size:18px">${st.length}</b></span></button>`;
   return `<div class="pad">
     ${flightCard(n)}
     ${hlBox}
@@ -355,11 +350,11 @@ function flightCard(n) {
   const k = flightKind(n); if (!k) return '';
   const m = dayMeta(n), label = k === 'out' ? '去程' : '回程';
   const any = ['airline', 'no', 'from', 'fromT', 'to', 'toT', 'code', 'note'].some(f => m['fl_' + f]);
-  if (!any) return `<button class="flcard empty" data-act="flight" data-n="${n}">✈ ${label}航班　<em>點一下填寫航班資訊</em></button>`;
+  if (!any) return `<button class="flcard empty" data-act="flight" data-n="${n}">${px('plane','s')} ${label}航班　<em>點一下填寫航班資訊</em></button>`;
   const dfl = k === 'out' ? ['桃園 TPE', '那霸 OKA'] : ['那霸 OKA', '桃園 TPE'];
   const side = (t, a, al) => `<div class="a" style="text-align:${al}"><b>${t ? esc(t) : '--:--'}</b><span>${esc(a)}</span></div>`;
   return `<button class="flcard" data-act="flight" data-n="${n}">
-    <div class="ft"><span>✈ ${label}</span><span>${esc([m.fl_airline, m.fl_no].filter(Boolean).join(' '))}</span></div>
+    <div class="ft"><span>${px('plane','s')} ${label}</span><span>${esc([m.fl_airline, m.fl_no].filter(Boolean).join(' '))}</span></div>
     <div class="fr">${side(m.fl_fromT, m.fl_from || dfl[0], 'left')}<div class="mid">→</div>${side(m.fl_toT, m.fl_to || dfl[1], 'right')}</div>
     ${m.fl_code || m.fl_note ? `<div class="fn">${[m.fl_code ? '訂位代號 ' + esc(m.fl_code) : '', m.fl_note ? esc(m.fl_note) : ''].filter(Boolean).join('・')}</div>` : ''}</button>`;
 }
@@ -367,7 +362,7 @@ function openFlight(n) {
   const k = flightKind(n); if (!k) return; const m = dayMeta(n), label = k === 'out' ? '去程' : '回程';
   const dfl = k === 'out' ? ['桃園 TPE', '那霸 OKA'] : ['那霸 OKA', '桃園 TPE'];
   const fld = (name, lab, ph, type) => `<div class="f"><label>${lab}</label><input name="${name}" ${type ? `type="${type}"` : ''} value="${esc(m['fl_' + name] || '')}" placeholder="${esc(ph || '')}"></div>`;
-  openSheet(`<form onsubmit="return false"><h2 style="font-size:20px;font-weight:900">✈ ${label}航班　${mdw(dayDate(n))}</h2>
+  openSheet(`<form onsubmit="return false"><h2 style="font-size:20px;font-weight:900">${px('plane','s')} ${label}航班　${mdw(dayDate(n))}</h2>
     <div class="two">${fld('airline', '航空公司', '')}${fld('no', '班機', '')}</div>
     <div class="two">${fld('from', '出發機場', dfl[0])}${fld('fromT', '出發時間', '', 'time')}</div>
     <div class="two">${fld('to', '抵達機場', dfl[1])}${fld('toT', '抵達時間', '', 'time')}</div>
@@ -529,16 +524,16 @@ function updateMap(r) {
   if (r.v === 'day') {
     const n = r.n, meta = dayMeta(n), a = endpoint('start', n), b = endpoint('end', n);
     const line = [];
-    if (a.pt) { tip(L.marker([a.pt.lat, a.pt.lng], { icon: num('✈', 'var(--card)') }).addTo(layer), a.pt.name); line.push([a.pt.lat, a.pt.lng]); }
+    if (a.pt) { tip(L.marker([a.pt.lat, a.pt.lng], { icon: num(px('plane'), 'var(--card)') }).addTo(layer), a.pt.name); line.push([a.pt.lat, a.pt.lng]); }
     if (hasLL(a.stay)) { tip(L.marker([a.stay.lat, a.stay.lng], { icon: num('⌂', 'var(--card)') }).addTo(layer), a.stay.name); line.push([a.stay.lat, a.stay.lng]); }
     let sn = 0;
     dayAll(n).forEach(s => {
       if (!s.meal) sn++;
       const p = place(s.placeId); if (!hasLL(p)) return;
-      const m = L.marker([p.lat, p.lng], { icon: s.meal ? num('🍴', '#FFE9B8') : num(sn, `var(--${DAYC[n - 1]})`, meta.highlight === p.id), zIndexOffset: 100 }).addTo(layer);
+      const m = L.marker([p.lat, p.lng], { icon: s.meal ? num(px('bowl'), '#FFE9B8') : num(sn, `var(--${DAYC[n - 1]})`, meta.highlight === p.id), zIndexOffset: 100 }).addTo(layer);
       tip(m, p.name); m.on('click', () => openPlace(p.id)); line.push([p.lat, p.lng]);
     });
-    if (b.pt) { tip(L.marker([b.pt.lat, b.pt.lng], { icon: num('✈', 'var(--lav)') }).addTo(layer), b.pt.name); line.push([b.pt.lat, b.pt.lng]); }
+    if (b.pt) { tip(L.marker([b.pt.lat, b.pt.lng], { icon: num(px('plane'), 'var(--lav)') }).addTo(layer), b.pt.name); line.push([b.pt.lat, b.pt.lng]); }
     if (hasLL(b.stay)) { tip(L.marker([b.stay.lat, b.stay.lng], { icon: num('⌂', 'var(--lav)') }).addTo(layer), b.stay.name); line.push([b.stay.lat, b.stay.lng]); }
     for (let i = 0; i < line.length - 1; i++) {
       const A = { lat: line[i][0], lng: line[i][1] }, B2 = { lat: line[i + 1][0], lng: line[i + 1][1] }, r2 = routeOf(A, B2);
@@ -969,7 +964,7 @@ async function saveStay() {
 /* ---------- 其他面板 ---------- */
 function openStayInfo(id) {
   const s = S.stays.find(x => x.id === id); if (!s) return;
-  openSheet(`<div class="sh"><div class="emo" style="background:var(--sky)">🏨</div><div><h2>${esc(s.name)}</h2><p>${isoToMd(s.checkin)} → ${isoToMd(s.checkout)}　${esc(s.area || '')}</p></div></div>
+  openSheet(`<div class="sh"><div class="emo" style="background:var(--sky)">${px('house')}</div><div><h2>${esc(s.name)}</h2><p>${isoToMd(s.checkin)} → ${isoToMd(s.checkout)}　${esc(s.area || '')}</p></div></div>
     <ul style="list-style:none;margin-top:12px;font-size:13px;line-height:1.8">${s.address ? `<li>📍 ${esc(s.address)}</li>` : ''}<li>⏰ 入住 ${esc(s.inTime || '—')}／退房 ${esc(s.outTime || '—')}</li>${s.parking ? `<li>🅿️ ${esc(s.parking)}</li>` : ''}</ul>
     ${s.note ? `<div class="note">💬 ${esc(s.note)}</div>` : ''}
     <div class="acts3"><a href="${esc(navUrl(s))}" target="_blank" rel="noopener" style="background:var(--ink);color:#fff">🧭 導航</a><a href="${esc(gmapUrl(s))}" target="_blank" rel="noopener">Google 地圖</a><button data-act="stayform" data-id="${s.id}">✎ 編輯</button></div>`);
