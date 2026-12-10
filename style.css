@@ -329,3 +329,18 @@ a{color:inherit}
 .mkn .px{width:88%;height:88%}
 .mkn.mealk{background:#FFE9B8}
 .mkn.mm .px{width:80%;height:80%}
+
+/* v23 */
+.px.dim{opacity:.4;filter:grayscale(.6)}
+.ci{display:block;width:22px;height:22px}
+.circ .ci,.ed .ci{margin:auto}
+.chip .px.s,.btn .px.s{width:1.2em;height:1.2em}
+/* v23：圖示預設為行內小圖，容器內再放大 */
+.px{width:1.3em;height:1.3em;display:inline-block;vertical-align:-.3em}
+.px.s{width:1.25em;height:1.25em}
+.tab .ic .px{display:block;width:28px;height:28px}
+.tab.on .ic .px{width:100%;height:100%}
+.emo .px{display:block;width:78%;height:78%;margin:auto}
+.mkn .px{display:block;width:88%;height:88%;margin:auto}
+.mkn.mm .px{width:80%;height:80%}
+.ci .px{display:block;width:100%;height:100%}
