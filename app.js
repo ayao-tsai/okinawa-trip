@@ -1,8 +1,10 @@
-import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=23';
-import { createStore, isFirebase, COLLS } from './store.js?v=23';
-import { SPOTS } from './spots.js?v=23';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=24';
+import { createStore, isFirebase, COLLS } from './store.js?v=24';
+import { SPOTS } from './spots.js?v=24';
 
 /* ================= 常數 ================= */
+const marksOf = c => Object.keys(c.marks || {}).filter(k => c.marks[k] && member(k));
+const isDone = c => c.per ? MEMBERS.every(m => (c.marks || {})[m.id]) : !!c.done;
 const px = (n, c = '') => `<img class="px ${c}" src="icons/${n}.png?v=2" alt="" draggable="false">`;
 const CATS = {
   sight: { name: '景點', emo: px('camera'), c: 'sky' },
@@ -208,7 +210,7 @@ function renderHead(r) {
   if (r.v === 'home') { mid = `${esc(TRIP.eyebrow)}<small>${span}</small>`; right = `<button class="circ" data-act="share" aria-label="分享連結"><span class="ci">${px('link')}</span></button>`; extra = dates(0); }
   if (r.v === 'pool') { mid = `景點池<small>${S.places.length} 個景點</small>`; right = `<button class="circ" data-act="mapbig" aria-label="放大地圖">${UI.mapBig ? '⤡' : '⤢'}</button>`; }
   if (r.v === 'day') { mid = `DAY ${String(r.n).padStart(2, '0')}<small>${mdw(dayDate(r.n))}</small>`; right = `<button class="circ" data-act="dayedit" data-n="${r.n}" aria-label="編輯這天"><span class="ci">${px('pencil')}</span></button>`; extra = dates(r.n); }
-  if (r.v === 'prep') { mid = `行前準備<small>${S.checklist.filter(c => c.done).length} / ${S.checklist.length}</small>`; right = `<button class="circ" data-act="chkform" aria-label="新增">＋</button>`; }
+  if (r.v === 'prep') { mid = `行前準備<small>${S.checklist.filter(isDone).length} / ${S.checklist.length}</small>`; right = `<button class="circ" data-act="chkform" aria-label="新增">＋</button>`; }
   if (r.v === 'stay') { mid = `住宿<small>${N - 1} 晚</small>`; right = `<button class="circ" data-act="stayform" aria-label="新增">＋</button>`; }
   return `<header class="head"><div class="hbar">${left}<div class="htitle">${mid}</div>${right}</div>${extra}</header>`;
 }
@@ -229,7 +231,7 @@ function viewHome() {
   if (diff > 0) big = `<div class="n">${diff}</div><div class="l">天後<br>出發 ${px('plane','s')}</div>`;
   else if (diff > -N) big = `<div class="n">D${1 - diff}</div><div class="l">旅程中<br>玩得開心</div>`;
   else big = `<div class="n">✓</div><div class="l">旅程<br>結束了</div>`;
-  const done = S.checklist.filter(c => c.done).length, tot = S.checklist.length;
+  const done = S.checklist.filter(isDone).length, tot = S.checklist.length;
   const sched = S.places.filter(p => stopOf(p.id)).length;
   const booked = Array.from({ length: N - 1 }, (_, i) => stayForNight(i + 1)).filter(Boolean).length;
   const days = Array.from({ length: N }, (_, i) => {
@@ -407,16 +409,16 @@ async function seedFlights() {
 
 /* ---------- 行前 ---------- */
 function viewPrep() {
-  const done = S.checklist.filter(c => c.done).length, tot = S.checklist.length;
+  const done = S.checklist.filter(isDone).length, tot = S.checklist.length;
   const groups = [...new Set(S.checklist.map(c => c.group || '其他'))];
   const sorted = groups.map(g => [g, S.checklist.filter(c => (c.group || '其他') === g).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))]);
   return `<div class="pad">
     <div class="big"><div class="n">${done}<span style="font-size:20px">/${tot}</span></div><div class="l">行前<br>準備進度</div><div class="r">全家共用<br>誰勾的都看得到</div></div>
     <div class="bar"><i style="width:${tot ? done / tot * 100 : 0}%"></i></div>
-    ${sorted.map(([g, items]) => `<div class="sl">${esc(g)} <em>${items.filter(i => i.done).length}/${items.length}</em></div>` + items.map(c => `
-      <div class="chk ${c.done ? 'done' : ''}" data-act="chk" data-id="${c.id}">
-        <span class="box">${c.done ? '✓' : ''}</span>
-        <div style="flex:1;min-width:0"><div class="t">${esc(c.text)}</div>${c.detail ? `<div class="d">${esc(c.detail)}</div>` : ''}${c.done ? `<div class="by">✓ ${esc(mname(c.done.by))}・${new Date(c.done.at).getMonth() + 1}/${new Date(c.done.at).getDate()}</div>` : ''}</div>
+    ${sorted.map(([g, items]) => `<div class="sl">${esc(g)} <em>${items.filter(isDone).length}/${items.length}</em></div>` + items.map(c => `
+      <div class="chk ${isDone(c) ? 'done' : ''}" data-act="chk" data-id="${c.id}">
+        <span class="box ${c.per && (c.marks || {})[me] && !isDone(c) ? 'mine' : ''}">${(c.per ? (c.marks || {})[me] : c.done) ? '✓' : ''}</span>
+        <div style="flex:1;min-width:0"><div class="t">${esc(c.text)}${c.per ? '<span class="pertag">每人</span>' : ''}</div>${c.detail ? `<div class="d">${esc(c.detail)}</div>` : ''}${c.per ? `<div class="pav">${MEMBERS.map(m => `<i class="${(c.marks || {})[m.id] ? '' : 'off'}" title="${esc(m.name)}">${avIn(m)}</i>`).join('')}<b>${marksOf(c).length}/${MEMBERS.length}</b></div>` : (c.done ? `<div class="by">✓ ${esc(mname(c.done.by))}・${new Date(c.done.at).getMonth() + 1}/${new Date(c.done.at).getDate()}</div>` : '')}</div>
         <button class="ed" data-act="chkform" data-id="${c.id}" aria-label="編輯"><span class="ci">${px('pencil')}</span></button>
       </div>`).join('')).join('')}
     <button class="btn full" style="margin-top:14px" data-act="chkform">＋ 新增項目</button>
@@ -993,6 +995,7 @@ function openChkForm(id) {
   openSheet(`<form onsubmit="return false"><h2 style="font-size:20px;font-weight:900">${c ? '編輯項目' : '新增項目'}</h2>
     <div class="f"><label>項目 *</label><input name="text" value="${esc(c?.text || '')}"></div>
     <div class="f"><label>說明</label><textarea name="detail">${esc(c?.detail || '')}</textarea></div>
+    <label class="perrow"><input type="checkbox" name="per" ${c?.per ? 'checked' : ''}><span><b>每人各一份</b><small>勾起來：每個人各勾各的（例如護照）。不勾：全家共用一個勾。</small></span></label>
     <div class="f"><label>分類</label><input name="group" list="glist" value="${esc(c?.group || groups[0] || '其他')}"><datalist id="glist">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist></div>
     <div class="formacts">${c ? `<button type="button" class="btn danger" data-act="delchk" data-id="${c.id}" style="flex:0 0 auto">刪除</button>` : ''}<button type="button" class="btn" data-act="close">取消</button><button type="button" class="btn dark" data-act="savechk" data-id="${c?.id || ''}">儲存</button></div></form>`);
 }
@@ -1144,14 +1147,15 @@ document.addEventListener('click', async e => {
     }
     case 'chk': {
       const c = S.checklist.find(x => x.id === id);
-      await act(() => store.update('checklist', id, { done: c.done ? null : { by: me, at: Date.now() } })); break;
+      if (c.per) await act(() => store.update('checklist', id, { ['marks.' + me]: (c.marks || {})[me] ? null : Date.now() }));
+      else await act(() => store.update('checklist', id, { done: c.done ? null : { by: me, at: Date.now() } })); break;
     }
     case 'chkform': openChkForm(id); break;
     case 'savechk': {
       const f = new FormData($('#sheet form')); const text = f.get('text').trim(); if (!text) return toast('項目要填');
-      const data = { text, detail: f.get('detail').trim(), group: f.get('group').trim() || '其他' };
+      const data = { text, detail: f.get('detail').trim(), group: f.get('group').trim() || '其他', per: f.get('per') ? true : null };
       if (id) await act(() => store.update('checklist', id, data), '已更新');
-      else await act(() => store.add('checklist', { ...data, order: S.checklist.length + 1, done: null, by: me }), '已新增');
+      else await act(() => store.add('checklist', { ...data, per: !!data.per, order: S.checklist.length + 1, done: null, by: me }), '已新增');
       closeSheet(); break;
     }
     case 'delchk': if (confirm('刪除這個項目？')) { await act(() => store.remove('checklist', id), '已刪除'); closeSheet(); } break;
