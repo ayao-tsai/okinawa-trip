@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=24';
-import { createStore, isFirebase, COLLS } from './store.js?v=24';
-import { SPOTS } from './spots.js?v=24';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=25';
+import { createStore, isFirebase, COLLS } from './store.js?v=25';
+import { SPOTS } from './spots.js?v=25';
 
 /* ================= 常數 ================= */
 const marksOf = c => Object.keys(c.marks || {}).filter(k => c.marks[k] && member(k));
@@ -111,6 +111,7 @@ function routeOf(a, b) {
   }
   return null;
 }
+const kmBetween = (a, b) => { const R = 6371, r = x => x * Math.PI / 180, dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng); const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
 function driveMin(a, b) {
   const R = 6371, r = x => x * Math.PI / 180;
   const dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng);
@@ -343,7 +344,31 @@ function viewDay({ n }) {
     <div class="sl">今日行程 <em>拖曳 ⋮⋮ 調整順序</em></div>
     <div id="stoplist">${rows}</div>
     <button class="btn dark full" style="margin-top:14px" data-act="picker" data-n="${n}">＋ 從景點池加入</button>
+    ${cafeNear(n)}
   </div>`;
+}
+
+/* ---------- 順路咖啡甜點 ---------- */
+function cafeNear(n) {
+  const meta = dayMeta(n), regs = Array.isArray(meta.regions) ? meta.regions : [];
+  const stops = dayAll(n).map(s => place(s.placeId)).filter(hasLL);
+  const have = new Set(dayAll(n).map(s => s.placeId));
+  const head = sub => `<div class="cafebox"><h3>${px('coffee','s')} 順路咖啡甜點</h3><div class="sub">${sub}</div>`;
+  if (!regs.length && !stops.length) return head('先在右上角鉛筆選今天去的地區，或先排幾個景點，這裡就會列出順路的店。') + '</div>';
+  let list = S.places.filter(p => p.cat === 'cafe' && !have.has(p.id)).map(p => {
+    let best = null;
+    if (hasLL(p)) stops.forEach(q => { const k = kmBetween(p, q); if (!best || k < best.k) best = { k, q }; });
+    return { p, best };
+  });
+  list = regs.length ? list.filter(x => regs.includes(x.p.region)) : list.filter(x => x.best && x.best.k <= 10);
+  list.sort((a, b) => (a.best ? a.best.k : 999) - (b.best ? b.best.k : 999));
+  const sub = regs.length ? `今天走${regs.join('、')}，從景點池挑出這些地區的店` : '離今天景點 10 公里內，從景點池挑出的店';
+  if (!list.length) return head(sub) + `<div class="cafe0">景點池裡還沒有符合的咖啡甜點，到「景點」加幾家吧。</div></div>`;
+  return head(sub) + list.map(({ p, best }) => `<div class="cf" data-act="place" data-pid="${p.id}">
+      <span class="ic">${px('coffee')}</span>
+      <div style="min-width:0;flex:1"><b>${esc(p.name)}</b><small>${[esc(p.region || ''), best ? '距' + esc(best.q.name) + ' ' + (Math.round(best.k * 10) / 10) + ' km' : '', p.hours ? '🕘 ' + esc(p.hours) : ''].filter(Boolean).join('・')}</small></div>
+      ${best ? `<span class="dist">${driveMin(p, best.q)} 分</span>` : ''}
+      <button class="addm" data-act="cafeadd" data-pid="${p.id}" data-n="${n}">＋排入</button></div>`).join('') + '</div>';
 }
 
 /* ---------- 航班 ---------- */
@@ -976,6 +1001,7 @@ function openDayEdit(n) {
   openSheet(`<form onsubmit="return false"><h2 style="font-size:20px;font-weight:900">Day ${n}　${mdw(dayDate(n))}</h2>
     <div class="f"><label>這天的標題</label><input name="title" value="${esc(m.title || '')}" placeholder="例如：西海岸北上・美麗海"></div>
     <div class="f"><label>本日主打</label><select name="highlight"><option value="">（不設定）</option>${st.map(s => { const p = place(s.placeId); return `<option value="${p.id}" ${m.highlight === p.id ? 'selected' : ''}>${esc(p.name)}</option>`; }).join('')}</select>${st.length ? '' : '<div class="hint">先把景點加進這天，才能選主打。</div>'}</div>
+    <div class="f"><label>今天會去的地區（選填）</label><div class="toggle">${REGIONS.map(r => `<label><input type="checkbox" name="reg" value="${r}" ${(m.regions || []).includes(r) ? 'checked' : ''}><span class="chip">${r}</span></label>`).join('')}</div><div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-top:4px">不選就依今天的景點自動判斷，用來列出順路的咖啡甜點。</div></div>
     <div class="f"><label>這天的備註</label><textarea name="note" placeholder="集合時間、提醒…">${esc(m.note || '')}</textarea></div>
     <div class="formacts"><button type="button" class="btn" data-act="close">取消</button><button type="button" class="btn dark" data-act="saveday" data-n="${n}">儲存</button></div></form>`);
 }
@@ -1035,6 +1061,7 @@ document.addEventListener('click', async e => {
     case 'place': openPlace(el.dataset.pid || id); break;
     case 'placeform': openPlaceForm(id); break;
     case 'flight': openFlight(n); break;
+    case 'cafeadd': { e.stopPropagation(); const pid = el.dataset.pid; await act(() => store.add('stops', { placeId: pid, day: n, slot: '午後', order: dayAll(n).length, by: me }), `已排進 Day ${n}`); break; }
     case 'saveflight': {
       const f = new FormData($('#sheet form')), d = {};
       ['airline', 'no', 'from', 'fromT', 'to', 'toT', 'code', 'note'].forEach(k => { d['fl_' + k] = (f.get(k) || '').trim(); });
@@ -1143,7 +1170,7 @@ document.addEventListener('click', async e => {
     case 'dayedit': openDayEdit(n); break;
     case 'saveday': {
       const f = new FormData($('#sheet form'));
-      await act(() => store.set('days', 'd' + n, { title: f.get('title').trim(), highlight: f.get('highlight'), note: f.get('note').trim() }), '已儲存'); closeSheet(); break;
+      await act(() => store.set('days', 'd' + n, { title: f.get('title').trim(), highlight: f.get('highlight'), regions: f.getAll('reg'), note: f.get('note').trim() }), '已儲存'); closeSheet(); break;
     }
     case 'chk': {
       const c = S.checklist.find(x => x.id === id);

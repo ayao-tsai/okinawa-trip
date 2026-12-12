@@ -356,3 +356,16 @@ a{color:inherit}
 .perrow{display:flex;gap:10px;align-items:flex-start;margin:10px 0 4px;background:var(--card);border:2px dashed #B9AF9C;border-radius:14px;padding:9px 12px}
 .perrow input{width:20px;height:20px;margin-top:2px;flex:0 0 20px}
 .perrow b{font-size:14px;display:block}.perrow small{font-size:12px;color:var(--muted);font-weight:700;line-height:1.5;display:block}
+
+/* v25：順路咖啡甜點 */
+.cafebox{margin-top:18px;background:#EDE3F8;border:var(--b);border-radius:22px;padding:12px;color:#1E1D1B}
+.cafebox h3{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:900}
+.cafebox .sub{font-size:12px;font-weight:700;color:#6b5f86;margin:3px 0 9px;line-height:1.5}
+.cafebox .cf{background:var(--card);color:#1E1D1B;border:2px solid #1E1D1B;border-radius:16px;padding:8px 10px;display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.cafebox .cf .ic{width:38px;height:38px;border-radius:12px;background:#E3D6F6;border:2px solid #1E1D1B;display:flex;align-items:center;justify-content:center;flex:0 0 38px}
+.cafebox .cf .ic .px{width:28px;height:28px}
+.cafebox .cf b{font-size:14px;font-weight:900;display:block}
+.cafebox .cf small{font-size:11.5px;color:#7A7468;font-weight:700;display:block;line-height:1.4}
+.cafebox .dist{font-size:11px;font-weight:900;background:#F6C453;border:2px solid #1E1D1B;border-radius:9px;padding:1px 7px;white-space:nowrap}
+.cafebox .addm{font-size:11px;font-weight:900;border:2px solid #1E1D1B;border-radius:9px;padding:2px 7px;background:#fff;white-space:nowrap}
+.cafe0{font-size:12.5px;font-weight:700;color:#6b5f86}
