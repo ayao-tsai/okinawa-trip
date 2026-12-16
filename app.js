@@ -1,6 +1,6 @@
-import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=25';
-import { createStore, isFirebase, COLLS } from './store.js?v=25';
-import { SPOTS } from './spots.js?v=25';
+import { TRIP, MEMBERS, RESOLVER_URL } from './config.js?v=26';
+import { createStore, isFirebase, COLLS } from './store.js?v=26';
+import { SPOTS } from './spots.js?v=26';
 
 /* ================= 常數 ================= */
 const marksOf = c => Object.keys(c.marks || {}).filter(k => c.marks[k] && member(k));
@@ -152,6 +152,12 @@ function toast(msg) { $('#toast').classList.remove('act'); const t = $('#toast')
 async function act(fn, ok) { try { await fn(); if (ok) toast(ok); } catch (e) { console.error(e); toast('存檔失敗：' + (e.code || e.message || e)); } }
 
 const avIn = m => m.img ? `<img src="${esc(m.img)}" alt="${esc(m.short)}">` : esc(m.short);
+const thoughtPreview = p => {
+  const ids = thoughtIds(p); if (!ids.length) return '';
+  const k = ids.includes(p.updatedBy) ? p.updatedBy : ids[0];
+  const txt = String((p.thoughts || {})[k] || '').trim().replace(/\s+/g, ' ');
+  return `<div class="cm pv">${avatar(k)}<span class="pt"><b>${esc(mname(k))}</b>：${esc(txt)}</span>${ids.length > 1 ? `<span class="pn">+${ids.length - 1}</span>` : ''}</div>`;
+};
 const avatar = id => { const m = member(id); return m ? `<span class="av" style="background:${m.color}" title="${esc(m.name)}">${avIn(m)}</span>` : ''; };
 const thoughtIds = p => MEMBERS.map(m => m.id).filter(k => String((p.thoughts || {})[k] || '').trim());
 const wantIds = p => Object.keys(p.wants || {}).filter(k => p.wants[k] && member(k));
@@ -271,7 +277,7 @@ function placeCard(p) {
   const just = p.id === UI.just;
   return `<button class="pc${just ? ' just' : ''}" data-act="place" data-id="${p.id}">
     <div class="emo" style="background:var(--${c.c})">${c.emo}</div>
-    <div style="min-width:0"><h4>${esc(p.name)}${just ? ' <span class="jtag">剛加入</span>' : ''}</h4><div class="m">${esc(p.region || '')}${p.region ? '・' : ''}${esc(c.name)}　${esc(mname(p.by))} 加的${hasLL(p) ? '' : `　${px('pin','s')} 未上地圖`}</div>${thoughtIds(p).length ? `<div class="cm">${px('chat','s')} ${thoughtIds(p).length} 則想法</div>` : ''}</div>
+    <div style="min-width:0"><h4>${esc(p.name)}${just ? ' <span class="jtag">剛加入</span>' : ''}</h4><div class="m">${esc(p.region || '')}${p.region ? '・' : ''}${esc(c.name)}　${esc(mname(p.by))} 加的${hasLL(p) ? '' : `　${px('pin','s')} 未上地圖`}</div>${thoughtPreview(p)}</div>
     <div class="r">${w.length ? `<span class="avs">${w.map(avatar).join('')}</span>` : `<span class="want">${px('heart','s dim')} 0</span>`}
     ${st ? `<span class="dtag" style="background:var(--${DAYC[st.day - 1]})">Day ${st.day}</span>` : ''}</div></button>`;
 }
